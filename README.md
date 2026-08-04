@@ -24,6 +24,9 @@ Persist key: `lighthouse-fantasy-v4`.
 
 ### Beat-Yahoo surfaces
 - **Live scoreboard** with win probability + projected finals + auto refresh
+- **Manual lineup** start/sit (tap-to-swap) + optional optimize
+- **League IQ** — luck, SOS, Elo, all-play (leeger-style)
+- **Real MLB slate** via free Stats API (MLB sport)
 - **Player research** (ownership, trend, start score, buzz)
 - **Weekly awards** (high score, closest, blowout, bench boss)
 - **League pulse** activity feed
@@ -55,8 +58,22 @@ Same manager face; **gear upgrades by standings place** (per sport):
 - React 19 + TypeScript + Vite
 - TanStack Start / Router
 - Tailwind CSS v4
-- Zustand + persist (`lighthouse-fantasy-v4`)
+- Zustand + persist (`lighthouse-fantasy-v6`)
 - lucide-react + sonner
+
+## Open-source DNA (not the usual clone stack)
+
+Ideas Yahoo/ESPN ignore — ported as **portable TypeScript** we own:
+
+| Inspiration | What we took | Where |
+|-------------|--------------|--------|
+| **[leeger](https://github.com/joeyagreco/leeger)** fantasy analytics | Pythagorean expected W, schedule luck, all-play matrix | **League IQ** `/insights` |
+| Chess **Elo** (open algorithm) | Manager ladder on completed H2H | League IQ + home card |
+| **MLB Stats API** (`statsapi.mlb.com`) — free, no key | Real game slate next to fantasy board | MLB **Live** scoreboard |
+| **boardgame.io** patterns | Pure move functions for draft / lineup swaps (state machines without the full engine) | `draft-live`, roster swaps |
+| Local-first (Zustand persist) | Church Wi‑Fi / guest demos work offline | Whole app |
+
+Intentionally **not** bolted to Sleeper/Yahoo OAuth as the core — own the league data model; optional live sports feeds only enrich.
 
 ## Buddy test — MLB for John
 

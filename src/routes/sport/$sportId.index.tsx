@@ -10,6 +10,7 @@ import { isSportId, SPORTS } from "@/lib/fantasy/sports";
 import type { SportId } from "@/lib/fantasy/types";
 import { computeStandings, getUserTeam, weekMatchups } from "@/lib/fantasy/logic";
 import { enrichMatchup } from "@/lib/fantasy/live";
+import { insightForTeam } from "@/lib/fantasy/insights";
 import { LiveMatchupCard } from "@/components/fantasy/live-matchup-card";
 import { RANK_META } from "@/lib/fantasy/rank-icons";
 
@@ -77,6 +78,7 @@ function SportHomePage() {
   const standings = computeStandings(league);
   const userTeam = getUserTeam(league);
   const userRow = standings.find((r) => r.team.id === userTeam?.id);
+  const userInsight = userTeam ? insightForTeam(league, userTeam.id) : null;
   const matchups = weekMatchups(league, league.currentWeek);
 
   const myMatchup = matchups.find(
@@ -121,8 +123,28 @@ function SportHomePage() {
               · {userTeam.beaconTokens} tokens
               {league.lineupsLocked ? " · LOCKED" : ""}
             </p>
+            {userInsight && (
+              <p className="mt-1 text-xs font-semibold text-ink-muted">
+                Elo {userInsight.elo} · {userInsight.luckLabel} ({userInsight.luckWins >= 0 ? "+" : ""}
+                {userInsight.luckWins} vs expected) · SOS #{userInsight.sosRank}
+              </p>
+            )}
           </div>
         </div>
+      )}
+
+      {userInsight && (
+        <Link
+          to="/sport/$sportId/insights"
+          params={{ sportId: sport }}
+          className="mb-4 block rounded-3xl comic-border comic-shadow bg-sky/20 p-3 transition hover:bg-sky/30"
+        >
+          <p className="text-[10px] font-bold uppercase text-ink-muted">League IQ</p>
+          <p className="text-sm font-bold">{userInsight.blurb}</p>
+          <p className="mt-1 text-xs font-semibold text-coral underline">
+            Luck · schedule · Elo · all-play →
+          </p>
+        </Link>
       )}
 
       {myMatchup && userTeam && (
@@ -192,9 +214,11 @@ function SportHomePage() {
         {(
           [
             ["/sport/$sportId/scoreboard", "Live scores", "default"],
+            ["/sport/$sportId/insights", "League IQ", "sky"],
             ["/sport/$sportId/coach", "Start/Sit", "sky"],
             ["/sport/$sportId/research", "Research", "secondary"],
             ["/sport/$sportId/standings", "Standings", "outline"],
+            ["/sport/$sportId/roster", "Lineup", "outline"],
             ["/sport/$sportId/awards", "Awards", "outline"],
             ["/sport/$sportId/fellowship", "Chat", "secondary"],
             ["/sport/$sportId/draft", "Draft", "outline"],

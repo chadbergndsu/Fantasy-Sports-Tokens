@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeagueNav } from "@/components/fantasy/league-nav";
 import { LiveMatchupCard } from "@/components/fantasy/live-matchup-card";
+import { MlbSlateCard } from "@/components/fantasy/mlb-slate";
 import { Button } from "@/components/ui/button";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { isSportId, SPORTS } from "@/lib/fantasy/sports";
@@ -60,6 +61,12 @@ function ScoreboardPage() {
           Refresh live
         </Button>
       </div>
+
+      {sport === "mlb" && (
+        <div className="mb-4">
+          <MlbSlateCard />
+        </div>
+      )}
 
       <div className="space-y-3">
         {matchups.map((m) => {

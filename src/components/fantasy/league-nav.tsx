@@ -19,6 +19,7 @@ const rows = [
     { suffix: "/trades", label: "Trades" },
   ],
   [
+    { suffix: "/insights", label: "League IQ" },
     { suffix: "/power", label: "Power" },
     { suffix: "/awards", label: "Awards" },
     { suffix: "/activity", label: "Pulse" },
