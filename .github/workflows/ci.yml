@@ -14,6 +14,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - name: Enable Corepack (honor packageManager)
+        run: corepack enable
+
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
