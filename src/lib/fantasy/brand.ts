@@ -11,6 +11,6 @@ export const CHURCH = {
 export const APP = {
   name: "Lighthouse Fantasy",
   /** Bump key when schema changes */
-  persistKey: "lighthouse-fantasy-v4",
-  version: 4,
+  persistKey: "lighthouse-fantasy-v5",
+  version: 5,
 } as const;

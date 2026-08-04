@@ -67,6 +67,9 @@ function RosterPage() {
             Place #{row.place} · {userTeam.wins}-{userTeam.losses} · PF{" "}
             {formatPoints(userTeam.pointsFor, 0)}
           </p>
+          <p className="text-xs font-semibold text-ink-muted">
+            {userTeam.roster.length} roster slots · other players are free agents (Tokens tab)
+          </p>
         </div>
       </div>
 

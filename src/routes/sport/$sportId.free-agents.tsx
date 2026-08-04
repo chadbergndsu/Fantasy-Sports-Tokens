@@ -34,7 +34,7 @@ function FreeAgentsPage() {
     return allPlayers(sport)
       .filter((p) => league.freeAgents.includes(p.id))
       .sort((a, b) => b.projection - a.projection)
-      .slice(0, 50);
+      .slice(0, 100);
   }, [sport, league.freeAgents]);
 
   if (!isSportId(sportId)) return null;
@@ -52,6 +52,10 @@ function FreeAgentsPage() {
           <p className="font-display text-3xl font-bold">{userTeam.beaconTokens}</p>
           <p className="text-xs font-semibold text-ink-muted">
             Highest bid wins the free agent. Tokens are fellowship currency — never cash.
+          </p>
+          <p className="mt-1 text-xs font-semibold text-ink-muted">
+            {league.freeAgents.length} available · fantasy pool (not every MLB active roster) · top{" "}
+            {Math.min(100, league.freeAgents.length)} shown by projection
           </p>
         </div>
       )}

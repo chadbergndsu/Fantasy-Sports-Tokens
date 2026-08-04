@@ -57,3 +57,19 @@ describe("isSportId", () => {
     assert.equal(isSportId("xyz"), false);
   });
 });
+
+describe("MLB player universe", () => {
+  it("has a deep named pool and full team rosters with free agents left", async () => {
+    const { allPlayers, createLeague, SLOT_TEMPLATES } = await import("./seed");
+    const pool = allPlayers("mlb");
+    const named = pool.filter((p) => !p.id.includes("-fill-"));
+    assert.ok(named.length >= 180, `expected 180+ named MLB players, got ${named.length}`);
+    const league = createLeague("mlb", true);
+    for (const team of league.teams) {
+      assert.equal(team.roster.length, SLOT_TEMPLATES.mlb.length);
+      const filled = team.roster.filter((s) => s.playerId).length;
+      assert.equal(filled, SLOT_TEMPLATES.mlb.length, `${team.name} should be fully filled`);
+    }
+    assert.ok(league.freeAgents.length >= 40, "free agent board should still be deep");
+  });
+});
