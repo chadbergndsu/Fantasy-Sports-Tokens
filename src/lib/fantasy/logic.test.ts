@@ -58,18 +58,22 @@ describe("isSportId", () => {
   });
 });
 
-describe("MLB player universe", () => {
-  it("has a deep named pool and full team rosters with free agents left", async () => {
-    const { allPlayers, createLeague, SLOT_TEMPLATES } = await import("./seed");
-    const pool = allPlayers("mlb");
-    const named = pool.filter((p) => !p.id.includes("-fill-"));
-    assert.ok(named.length >= 180, `expected 180+ named MLB players, got ${named.length}`);
-    const league = createLeague("mlb", true);
-    for (const team of league.teams) {
-      assert.equal(team.roster.length, SLOT_TEMPLATES.mlb.length);
-      const filled = team.roster.filter((s) => s.playerId).length;
-      assert.equal(filled, SLOT_TEMPLATES.mlb.length, `${team.name} should be fully filled`);
-    }
-    assert.ok(league.freeAgents.length >= 40, "free agent board should still be deep");
-  });
+describe("deep player universes", () => {
+  for (const sport of ["nfl", "cfb", "mlb"] as const) {
+    it(`${sport} has 180+ named players, full rosters, and free agents`, async () => {
+      const { allPlayers, createLeague, SLOT_TEMPLATES } = await import("./seed");
+      const pool = allPlayers(sport);
+      const named = pool.filter((p) => !p.id.includes("-fill-"));
+      assert.ok(named.length >= 180, `${sport}: expected 180+ named, got ${named.length}`);
+      const ids = new Set(named.map((p) => p.id));
+      assert.equal(ids.size, named.length, `${sport}: player ids must be unique`);
+      const league = createLeague(sport, true);
+      for (const team of league.teams) {
+        assert.equal(team.roster.length, SLOT_TEMPLATES[sport].length);
+        const filled = team.roster.filter((s) => s.playerId).length;
+        assert.equal(filled, SLOT_TEMPLATES[sport].length, `${team.name} should be fully filled`);
+      }
+      assert.ok(league.freeAgents.length >= 40, `${sport}: free agent board should be deep`);
+    });
+  }
 });
