@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --font-sans: "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Fredoka", "Nunito", system-ui, sans-serif;
+
+  --color-ink: #1a2744;
+  --color-ink-muted: #5a6a88;
+  --color-cream: #fff6e8;
+  --color-sky: #7ec8f0;
+  --color-sky-wash: #e8f6ff;
+  --color-coral: #ff6b5b;
+  --color-coral-soft: #ffd4ce;
+  --color-white: #ffffff;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-ink);
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    background: var(--color-sky-wash);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+@layer utilities {
+  .comic-border {
+    border: 3px solid var(--color-ink);
+  }
+
+  .comic-shadow {
+    box-shadow: 4px 4px 0 0 var(--color-ink);
+  }
+
+  .comic-shadow-sm {
+    box-shadow: 2px 2px 0 0 var(--color-ink);
+  }
+
+  .bg-sky-wash {
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, #b8e4ff 0%, transparent 55%),
+      radial-gradient(ellipse 40% 30% at 100% 20%, #ffd4ce 0%, transparent 45%),
+      var(--color-sky-wash);
+  }
+
+  .comic-shadow-sm {
+    box-shadow: 2px 2px 0 0 var(--color-ink);
+  }
+}
