@@ -15,26 +15,36 @@ import {
   optimizedLineup,
 } from "./coach";
 import {
-  assignPlayerToRoster,
+  canAssignPlayer,
   clearRosters,
   cpuPickPlayer,
   draftComplete,
   emptyDraft,
   onTheClockTeamId,
+  tryAssignPlayerToRoster,
 } from "./draft-live";
-import { canBid, cpuBidAmount, openAuction, winningBid } from "./tokens";
+import {
+  canBid,
+  cpuBidAmount,
+  openAuction,
+  reservedTokens,
+  winningBid,
+} from "./tokens";
 import { VERSES } from "./bible";
-import { tickLiveScores } from "./live";
+import { finalizeWeek, tickLiveScores } from "./live";
 import {
   advanceHrWeek,
   createHrDerby,
   joinHrDerby,
   lockAndScoreWeek,
+  setHrCurrentWeek,
   toggleHitterPick,
   type HrSideId,
   type HrDerbyState,
 } from "./hr-derby";
 import { lockWeekWithLiveData, refreshWeekLiveData } from "./hr-live";
+import { safeInternalHref } from "@/lib/utils/safe-href";
+
 import type {
   ActivityItem,
   AppNotification,
@@ -63,10 +73,13 @@ interface FantasyActions {
   /** Offline sim lock (fallback). Prefer lockHrWeekLive. */
   lockHrWeek: () => { ok: boolean; error?: string };
   /** Lock + score from real MLB game logs / IL / schedule */
-  lockHrWeekLive: () => Promise<{ ok: boolean; error?: string; source?: string }>;
+  lockHrWeekLive: (opts?: {
+    offlineSim?: boolean;
+  }) => Promise<{ ok: boolean; error?: string; source?: string }>;
   /** Refresh live HR totals for current week (even after lock) */
   refreshHrLive: () => Promise<{ ok: boolean; error?: string; source?: string }>;
-  advanceHrWeek: () => void;
+  advanceHrWeek: () => { ok: boolean; error?: string };
+  setHrWeek: (week: number) => void;
   leaveLeague: (sport: SportId) => void;
   resetDemo: () => void;
   setLastSport: (sport: SportId | null) => void;
@@ -164,28 +177,29 @@ function movePlayersBetweenTeams(
   to: Team,
   fromIds: string[],
   toIds: string[],
+  players: Map<string, Player>,
 ): { from: Team; to: Team } | null {
   const fromRoster = from.roster.map((s) => ({ ...s }));
   const toRoster = to.roster.map((s) => ({ ...s }));
 
   const pull = (roster: Team["roster"], ids: string[]) => {
-    const found: string[] = [];
     for (const id of ids) {
       const idx = roster.findIndex((s) => s.playerId === id);
-      if (idx < 0) return null;
+      if (idx < 0) return false;
       roster[idx] = { ...roster[idx]!, playerId: null };
-      found.push(id);
     }
-    return found;
+    return true;
   };
 
   if (!pull(fromRoster, fromIds) || !pull(toRoster, toIds)) return null;
 
   const place = (roster: Team["roster"], ids: string[]) => {
     for (const id of ids) {
-      const empty = roster.findIndex((s) => !s.playerId);
-      if (empty < 0) return false;
-      roster[empty] = { ...roster[empty]!, playerId: id };
+      const p = players.get(id);
+      if (!p) return false;
+      const next = tryAssignPlayerToRoster(roster, p);
+      if (!next) return false;
+      for (let i = 0; i < roster.length; i++) roster[i] = next[i]!;
     }
     return true;
   };
@@ -196,6 +210,9 @@ function movePlayersBetweenTeams(
     to: { ...to, roster: toRoster },
   };
 }
+
+const MAX_CHAT = 100;
+const MAX_NOTIFICATIONS = 50;
 
 function patchLeague(
   leagues: Record<SportId, League>,
@@ -262,10 +279,15 @@ function applyDraftPick(
   const round = Math.floor(league.draft.pickIndex / teamCount) + 1;
   const pickInRound = (league.draft.pickIndex % teamCount) + 1;
 
-  const teams = league.teams.map((t) => {
-    if (t.id !== teamId) return t;
-    return { ...t, roster: assignPlayerToRoster(t.roster, player) };
-  });
+  if (!canAssignPlayer(team.roster, player)) {
+    return { league, error: "No open roster slot for this pick" };
+  }
+  const assigned = tryAssignPlayerToRoster(team.roster, player);
+  if (!assigned) return { league, error: "Could not place pick" };
+
+  const teams = league.teams.map((t) =>
+    t.id === teamId ? { ...t, roster: assigned } : t,
+  );
 
   const freeAgents = league.freeAgents.filter((id) => id !== playerId);
   const picks = [
@@ -454,37 +476,75 @@ export const useFantasyStore = create<FantasyStore>()(
         return { ok: true };
       },
 
-      lockHrWeekLive: async () => {
-        const hr = get().hrDerby as HrDerbyState;
-        const week = hr.currentWeek;
+      lockHrWeekLive: async (opts) => {
+        const snap = get().hrDerby as HrDerbyState;
+        const week = snap.currentWeek;
+        const pickKey = JSON.stringify({
+          c: snap.sides.chad.picksByWeek[week],
+          j: snap.sides.john.picksByWeek[week],
+        });
         try {
-          const res = await lockWeekWithLiveData(hr, week);
+          const mode = opts?.offlineSim ? "offline-sim" : "competitive";
+          const res = await lockWeekWithLiveData(snap, week, mode);
           if ("error" in res) return { ok: false, error: res.error };
-          set({ hrDerby: res.state });
+          // Re-check after await — abort if picks/week changed
+          const now = get().hrDerby as HrDerbyState;
+          if (now.currentWeek !== week) {
+            return { ok: false, error: "Week changed during scoring — try again" };
+          }
+          const pickKeyNow = JSON.stringify({
+            c: now.sides.chad.picksByWeek[week],
+            j: now.sides.john.picksByWeek[week],
+          });
+          if (pickKeyNow !== pickKey) {
+            return { ok: false, error: "Picks changed during scoring — try again" };
+          }
+          if (now.resultsByWeek[week]?.locked) {
+            return { ok: false, error: "Already locked" };
+          }
+          // Merge results onto latest state (preserve any side switches)
+          set({
+            hrDerby: {
+              ...now,
+              resultsByWeek: {
+                ...now.resultsByWeek,
+                [week]: res.state.resultsByWeek[week]!,
+              },
+              season: res.state.season,
+            },
+          });
           return { ok: true, source: res.bundle.source };
         } catch (e) {
-          // Network fail → offline sim
-          const fallback = get().lockHrWeek();
-          if (!fallback.ok) {
-            return {
-              ok: false,
-              error:
-                e instanceof Error
-                  ? e.message
-                  : "Live score failed and sim fallback failed",
-            };
-          }
-          return { ok: true, source: "sim" };
+          return {
+            ok: false,
+            error:
+              e instanceof Error
+                ? `${e.message} — use offline sim if needed`
+                : "Live score failed",
+          };
         }
       },
 
       refreshHrLive: async () => {
-        const hr = get().hrDerby as HrDerbyState;
-        const week = hr.currentWeek;
+        const snap = get().hrDerby as HrDerbyState;
+        const week = snap.currentWeek;
         try {
-          const res = await refreshWeekLiveData(hr, week);
+          const res = await refreshWeekLiveData(snap, week, "competitive");
           if ("error" in res) return { ok: false, error: res.error };
-          set({ hrDerby: res.state });
+          const now = get().hrDerby as HrDerbyState;
+          if (now.currentWeek !== week) {
+            return { ok: false, error: "Week changed during refresh" };
+          }
+          set({
+            hrDerby: {
+              ...now,
+              resultsByWeek: {
+                ...now.resultsByWeek,
+                [week]: res.state.resultsByWeek[week]!,
+              },
+              season: res.state.season,
+            },
+          });
           return { ok: true, source: res.bundle.source };
         } catch (e) {
           return {
@@ -495,7 +555,25 @@ export const useFantasyStore = create<FantasyStore>()(
       },
 
       advanceHrWeek: () => {
-        set((s) => ({ hrDerby: advanceHrWeek(s.hrDerby as HrDerbyState) }));
+        const hr = get().hrDerby as HrDerbyState;
+        const week = hr.currentWeek;
+        const both =
+          (hr.sides.chad.picksByWeek[week]?.length ?? 0) >= 3 &&
+          (hr.sides.john.picksByWeek[week]?.length ?? 0) >= 3;
+        if (both && !hr.resultsByWeek[week]?.locked) {
+          return {
+            ok: false,
+            error: "Lock & score this week before advancing",
+          };
+        }
+        set({ hrDerby: advanceHrWeek(hr) });
+        return { ok: true };
+      },
+
+      setHrWeek: (week) => {
+        set((s) => ({
+          hrDerby: setHrCurrentWeek(s.hrDerby as HrDerbyState, week),
+        }));
       },
 
       leaveLeague: (sport) => {
@@ -515,9 +593,21 @@ export const useFantasyStore = create<FantasyStore>()(
       advanceWeek: (sport) => {
         const cur = get().leagues[sport];
         if (cur.currentWeek >= cur.totalWeeks) return;
+        // Settle current week standings, then open next
+        let settled = finalizeWeek(cur, cur.currentWeek);
+        settled = {
+          ...settled,
+          matchups: settled.matchups.map((m) =>
+            m.week === cur.currentWeek && !m.complete
+              ? { ...m, complete: true, liveProgress: 100 }
+              : m,
+          ),
+        };
+        settled = finalizeWeek(settled, cur.currentWeek);
         const week = Math.min(cur.currentWeek + 1, cur.totalWeeks);
         set((s) => ({
           leagues: patchLeague(s.leagues, sport, {
+            ...settled,
             currentWeek: week,
             activity: [
               {
@@ -525,12 +615,12 @@ export const useFantasyStore = create<FantasyStore>()(
                 sport,
                 kind: "system" as const,
                 title: `Week ${week} is open`,
-                body: "Set your lineup before lock — fellowship and compete.",
+                body: "Prior week settled. Set your lineup before lock.",
                 at: new Date().toISOString(),
                 href: `/sport/${sport}/coach`,
               },
-              ...cur.activity,
-            ],
+              ...settled.activity,
+            ].slice(0, 40),
           }),
         }));
       },
@@ -630,21 +720,27 @@ export const useFantasyStore = create<FantasyStore>()(
         set((s) => {
           const cur = s.leagues[sport];
           const next = tickLiveScores(cur);
+          // Don't spam activity every 15s — only note when something just settled
+          const newlySettled = next.matchups.some(
+            (m, i) => m.settled && !cur.matchups[i]?.settled,
+          );
           return {
             leagues: patchLeague(s.leagues, sport, {
               ...next,
-              activity: [
-                {
-                  id: `act-live-${Date.now()}`,
-                  sport,
-                  kind: "score" as const,
-                  title: "Scores updated",
-                  body: `Week ${cur.currentWeek} live board advanced — check win probabilities.`,
-                  at: new Date().toISOString(),
-                  href: `/sport/${sport}/scoreboard`,
-                },
-                ...next.activity,
-              ].slice(0, 40),
+              activity: newlySettled
+                ? [
+                    {
+                      id: `act-live-${Date.now()}`,
+                      sport,
+                      kind: "score" as const,
+                      title: "Matchup settled",
+                      body: `Week ${cur.currentWeek} result locked into standings.`,
+                      at: new Date().toISOString(),
+                      href: `/sport/${sport}/scoreboard`,
+                    },
+                    ...next.activity,
+                  ].slice(0, 40)
+                : next.activity,
             }),
           };
         });
@@ -701,13 +797,24 @@ export const useFantasyStore = create<FantasyStore>()(
             text: "Live snake draft is open! On the clock — CPU managers auto-pick. Beacon Tokens reset to 100.",
             at: new Date().toISOString(),
           };
+          // Clear prior season scores so redraft is consistent
+          const matchups = L.matchups.map((m) => ({
+            ...m,
+            complete: false,
+            settled: false,
+            liveProgress: 0,
+            home: { ...m.home, points: 0, playerPoints: {} },
+            away: { ...m.away, points: 0, playerPoints: {} },
+          }));
           let next: League = {
             ...L,
             teams,
             freeAgents,
             draft,
             faAuctions: [],
-            chat: [...L.chat, msg],
+            matchups,
+            currentWeek: 1,
+            chat: [...L.chat.slice(-MAX_CHAT + 1), msg],
           };
           // If first pick is CPU, auto immediately
           next = autoPickIfNeeded(next, sport);
@@ -743,21 +850,31 @@ export const useFantasyStore = create<FantasyStore>()(
             };
           }
 
-          // Clock expired → auto-pick whoever is on clock
+          // Clock expired → auto-pick whoever is on clock (never skip without pick)
           const clock = onTheClockTeamId(L.draft);
           const team = L.teams.find((t) => t.id === clock);
           const fa = allPlayers(sport).filter((p) => L.freeAgents.includes(p.id));
           const pick = team ? cpuPickPlayer(fa, team.roster) : null;
           if (pick) {
             const res = applyDraftPick(L, sport, pick.id, true);
-            L = res.league;
+            if (res.error) {
+              // Extend clock rather than orphaning a pick
+              L = {
+                ...L,
+                draft: { ...L.draft, secondsLeft: L.draft.secondsPerPick },
+              };
+            } else {
+              L = res.league;
+            }
           } else {
+            // No players left — end draft cleanly
             L = {
               ...L,
               draft: {
                 ...L.draft,
-                pickIndex: L.draft.pickIndex + 1,
-                secondsLeft: L.draft.secondsPerPick,
+                status: "complete",
+                secondsLeft: 0,
+                pickIndex: L.draft.pickQueue.length,
               },
             };
           }
@@ -800,6 +917,9 @@ export const useFantasyStore = create<FantasyStore>()(
         if (L.draft.status === "live") {
           return { ok: false, error: "Finish the draft first" };
         }
+        if (L.lineupsLocked) {
+          return { ok: false, error: "Lineups locked — waivers closed" };
+        }
         const userTeam = L.teams.find((t) => t.id === L.userTeamId);
         if (!userTeam) return { ok: false, error: "No team" };
         if (!L.freeAgents.includes(playerId)) {
@@ -814,7 +934,13 @@ export const useFantasyStore = create<FantasyStore>()(
         }
 
         const existing = auction.bids.find((b) => b.teamId === userTeam.id);
-        const check = canBid(userTeam, amount, existing?.amount ?? 0);
+        const reserved = reservedTokens(userTeam.id, auctions, playerId);
+        const check = canBid(
+          userTeam,
+          amount,
+          existing?.amount ?? 0,
+          reserved,
+        );
         if (!check.ok) return { ok: false, error: check.error };
 
         const bid = {
@@ -826,13 +952,16 @@ export const useFantasyStore = create<FantasyStore>()(
         };
         const bids = [...auction.bids.filter((b) => b.teamId !== userTeam.id), bid];
 
-        // CPU counters
         const players = allPlayers(sport);
-        const player = players.find((p) => p.id === playerId)!;
+        const player = players.find((p) => p.id === playerId);
+        if (!player) return { ok: false, error: "Player missing from pool" };
         let high = winningBid(bids)?.amount ?? 0;
         for (const t of L.teams) {
           if (t.isUser) continue;
-          const cpu = cpuBidAmount(t, player, high);
+          const cpuReserved = reservedTokens(t.id, auctions, playerId);
+          const free = t.beaconTokens - cpuReserved;
+          if (free < 1) continue;
+          const cpu = cpuBidAmount({ ...t, beaconTokens: free }, player, high);
           if (cpu == null) continue;
           bids.push({
             id: `bid-cpu-${t.id}-${Date.now()}`,
@@ -857,6 +986,9 @@ export const useFantasyStore = create<FantasyStore>()(
 
       resolveFaAuction: (sport, playerId) => {
         const L = get().leagues[sport];
+        if (L.lineupsLocked) {
+          return { ok: false, error: "Lineups locked" };
+        }
         const auction = L.faAuctions.find((a) => a.playerId === playerId && !a.resolved);
         if (!auction) return { ok: false, error: "No open auction" };
         const win = winningBid(auction.bids);
@@ -876,12 +1008,28 @@ export const useFantasyStore = create<FantasyStore>()(
         const player = allPlayers(sport).find((p) => p.id === playerId);
         if (!player) return { ok: false, error: "Player missing" };
 
+        const winnerTeam = L.teams.find((t) => t.id === win.teamId);
+        if (!winnerTeam) return { ok: false, error: "Winner team missing" };
+        if (winnerTeam.beaconTokens < win.amount) {
+          return { ok: false, error: "Winner cannot afford bid" };
+        }
+        if (!canAssignPlayer(winnerTeam.roster, player)) {
+          return {
+            ok: false,
+            error: "Winner has no open roster slot — free a spot first",
+          };
+        }
+        const newRoster = tryAssignPlayerToRoster(winnerTeam.roster, player);
+        if (!newRoster) {
+          return { ok: false, error: "Could not place player on roster" };
+        }
+
         const teams = L.teams.map((t) => {
           if (t.id !== win.teamId) return t;
           return {
             ...t,
             beaconTokens: t.beaconTokens - win.amount,
-            roster: assignPlayerToRoster(t.roster, player),
+            roster: newRoster,
           };
         });
         const freeAgents = L.freeAgents.filter((id) => id !== playerId);
@@ -911,16 +1059,17 @@ export const useFantasyStore = create<FantasyStore>()(
             teams,
             freeAgents,
             faAuctions,
-            chat: [...L.chat, msg],
+            chat: [...L.chat, msg].slice(-MAX_CHAT),
           }),
         }));
         return { ok: true };
       },
 
       postChat: (sport, text) => {
-        const trimmed = text.trim();
+        const trimmed = text.trim().slice(0, 500);
         if (!trimmed) return;
         const L = get().leagues[sport];
+        if (!L.joined) return;
         const display = get().profile.displayName;
         const msg: ChatMessage = {
           id: `${sport}-chat-${Date.now()}`,
@@ -932,7 +1081,9 @@ export const useFantasyStore = create<FantasyStore>()(
           at: new Date().toISOString(),
         };
         set((s) => ({
-          leagues: patchLeague(s.leagues, sport, { chat: [...L.chat, msg] }),
+          leagues: patchLeague(s.leagues, sport, {
+            chat: [...L.chat, msg].slice(-MAX_CHAT),
+          }),
         }));
       },
 
@@ -1037,11 +1188,25 @@ export const useFantasyStore = create<FantasyStore>()(
       proposeTrade: (sport, toTeamId, offerPlayerIds, requestPlayerIds, note) => {
         const L = get().leagues[sport];
         if (!L.userTeamId) return { ok: false, error: "Join first" };
+        if (L.lineupsLocked) return { ok: false, error: "Lineups locked" };
         if (toTeamId === L.userTeamId) {
           return { ok: false, error: "Pick another team" };
         }
         if (offerPlayerIds.length === 0 && requestPlayerIds.length === 0) {
           return { ok: false, error: "Add players to the trade" };
+        }
+        const from = L.teams.find((t) => t.id === L.userTeamId);
+        const to = L.teams.find((t) => t.id === toTeamId);
+        if (!from || !to) return { ok: false, error: "Teams missing" };
+        for (const id of offerPlayerIds) {
+          if (!from.roster.some((s) => s.playerId === id)) {
+            return { ok: false, error: "You don't own all offered players" };
+          }
+        }
+        for (const id of requestPlayerIds) {
+          if (!to.roster.some((s) => s.playerId === id)) {
+            return { ok: false, error: "Other team doesn't own requested players" };
+          }
         }
         const trade: TradeOffer = {
           id: `trade-${Date.now()}`,
@@ -1077,11 +1242,13 @@ export const useFantasyStore = create<FantasyStore>()(
 
       respondTrade: (sport, tradeId, accept) => {
         const L = get().leagues[sport];
+        if (L.lineupsLocked && accept) {
+          return { ok: false, error: "Lineups locked" };
+        }
         const trade = L.trades.find((t) => t.id === tradeId);
         if (!trade || trade.status !== "pending") {
           return { ok: false, error: "Trade not found" };
         }
-        // Demo: user can accept incoming (toTeam is user) or cancel own
         if (!accept) {
           set((s) => ({
             leagues: patchLeague(s.leagues, sport, {
@@ -1101,18 +1268,34 @@ export const useFantasyStore = create<FantasyStore>()(
           return { ok: true };
         }
 
-        // Accept: if user is recipient OR demo "force accept" as commissioner for own outbound to CPU
         const from = L.teams.find((t) => t.id === trade.fromTeamId);
         const to = L.teams.find((t) => t.id === trade.toTeamId);
         if (!from || !to) return { ok: false, error: "Teams missing" };
+        // Re-validate ownership at accept
+        for (const id of trade.offerPlayerIds) {
+          if (!from.roster.some((s) => s.playerId === id)) {
+            return { ok: false, error: "Offer players no longer available" };
+          }
+        }
+        for (const id of trade.requestPlayerIds) {
+          if (!to.roster.some((s) => s.playerId === id)) {
+            return { ok: false, error: "Request players no longer available" };
+          }
+        }
 
         const moved = movePlayersBetweenTeams(
           from,
           to,
           trade.offerPlayerIds,
           trade.requestPlayerIds,
+          playerMap(sport),
         );
-        if (!moved) return { ok: false, error: "Could not move players" };
+        if (!moved) {
+          return {
+            ok: false,
+            error: "Could not move players (open slots / positions)",
+          };
+        }
 
         const teams = L.teams.map((t) => {
           if (t.id === moved.from.id) return moved.from;
@@ -1170,23 +1353,48 @@ export const useFantasyStore = create<FantasyStore>()(
       },
 
       pushNotification: (n) => {
+        const href = safeInternalHref(n.href);
         set((s) => ({
           notifications: [
             {
               ...n,
+              href,
               id: `n-${Date.now()}`,
               at: new Date().toISOString(),
               read: false,
             },
             ...s.notifications,
-          ],
+          ].slice(0, MAX_NOTIFICATIONS),
         }));
       },
     }),
     {
       name: APP.persistKey,
       version: APP.version,
-      migrate: () => initial(),
+      migrate: (persisted, fromVersion) => {
+        // Additive-friendly: keep as much as possible; only hard-reset from ancient versions
+        if (!persisted || typeof persisted !== "object") return initial();
+        const p = persisted as Partial<FantasyState>;
+        if (fromVersion < 7) {
+          // Pre-HR-derby eras: full reseed
+          return initial();
+        }
+        const base = initial();
+        return {
+          ...base,
+          ...p,
+          version: APP.version,
+          leagues: p.leagues ?? base.leagues,
+          hrDerby: p.hrDerby ?? base.hrDerby,
+          profile: p.profile ?? base.profile,
+          notifications: (p.notifications ?? base.notifications).slice(
+            0,
+            MAX_NOTIFICATIONS,
+          ),
+          trophies: p.trophies ?? base.trophies,
+          lastSport: p.lastSport ?? null,
+        };
+      },
     },
   ),
 );

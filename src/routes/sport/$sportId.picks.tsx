@@ -42,6 +42,7 @@ function HrPicksPage() {
   const lockHrWeekLive = useFantasyStore((s) => s.lockHrWeekLive);
   const refreshHrLive = useFantasyStore((s) => s.refreshHrLive);
   const advanceHrWeek = useFantasyStore((s) => s.advanceHrWeek);
+  const setHrWeek = useFantasyStore((s) => s.setHrWeek);
   const [query, setQuery] = useState("");
   const [intel, setIntel] = useState<Record<string, MlbPlayerLiveIntel>>({});
   const [loadingIntel, setLoadingIntel] = useState(false);
@@ -228,12 +229,23 @@ function HrPicksPage() {
                 type="button"
                 size="sm"
                 onClick={() => {
-                  advanceHrWeek();
-                  toast.success("Next week — pick fresh mashers");
+                  const r = advanceHrWeek();
+                  if (!r.ok) toast.error(r.error);
+                  else toast.success("Next week — pick fresh mashers");
                 }}
               >
                 Next week
               </Button>
+              {week > 1 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setHrWeek(week - 1)}
+                >
+                  Prev week
+                </Button>
+              )}
             </div>
           </div>
         ) : (
@@ -248,7 +260,7 @@ function HrPicksPage() {
                   if (!r.ok) toast.error(r.error ?? "Need both sides at 3 picks");
                   else
                     toast.success(
-                      `Locked with ${r.source === "live" ? "real MLB HRs" : r.source === "mixed" ? "live + sim" : "sim fallback"}`,
+                      `Locked (${r.source === "live" ? "real MLB HRs" : r.source === "partial" ? "live + zeros for gaps" : r.source})`,
                     );
                 } finally {
                   setLocking(false);
@@ -256,6 +268,23 @@ function HrPicksPage() {
               }}
             >
               {locking ? "Scoring…" : "Lock & score (live MLB)"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!status.chadReady || !status.johnReady || locking}
+              onClick={async () => {
+                setLocking(true);
+                try {
+                  const r = await lockHrWeekLive({ offlineSim: true });
+                  if (!r.ok) toast.error(r.error);
+                  else toast.message("Locked with offline sim (not real MLB)");
+                } finally {
+                  setLocking(false);
+                }
+              }}
+            >
+              Offline sim lock
             </Button>
             {!status.chadReady && (
               <span className="text-xs font-bold text-coral">Chad needs 3</span>
@@ -267,10 +296,10 @@ function HrPicksPage() {
         )}
       </div>
 
-      {oppPicks.length > 0 && (
+      {oppPicks.length > 0 && status.locked && (
         <div className="mb-4 rounded-2xl comic-border bg-white px-3 py-2">
           <p className="text-[10px] font-bold uppercase text-ink-muted">
-            {opp.displayName}&apos;s picks
+            {opp.displayName}&apos;s picks (revealed after lock)
           </p>
           <p className="text-sm font-bold">
             {oppPicks
@@ -282,6 +311,14 @@ function HrPicksPage() {
               .join(" · ")}
           </p>
         </div>
+      )}
+      {oppPicks.length > 0 && !status.locked && (
+        <p className="mb-4 text-xs font-semibold text-ink-muted">
+          {opp.displayName}: {oppPicks.length}/3 picks ready
+          {status.johnReady && status.chadReady
+            ? " — lock to reveal"
+            : " (hidden until lock)"}
+        </p>
       )}
 
       <input

@@ -54,6 +54,7 @@ export interface MlbPlayerLiveIntel {
   note?: string;
 }
 
+/** Calendar date in local timezone as YYYY-MM-DD. */
 export function isoDate(d = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -61,14 +62,15 @@ export function isoDate(d = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Add days using local calendar components (avoids UTC/local mismatch). */
 export function addDaysIso(iso: string, delta: number): string {
   const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y!, m! - 1, d!));
-  dt.setUTCDate(dt.getUTCDate() + delta);
-  return dt.toISOString().slice(0, 10);
+  const dt = new Date(y!, m! - 1, d!);
+  dt.setDate(dt.getDate() + delta);
+  return isoDate(dt);
 }
 
-/** Rolling 7-day window ending yesterday (complete days). */
+/** Rolling 7-day window ending yesterday (complete local days). */
 export function scoringWindowEndingYesterday(now = new Date()): {
   start: string;
   end: string;
@@ -78,6 +80,26 @@ export function scoringWindowEndingYesterday(now = new Date()): {
   const yesterday = addDaysIso(today, -1);
   const start = addDaysIso(yesterday, -6);
   return { start, end: yesterday, yesterday };
+}
+
+/**
+ * Fixed weekly window for HR league week N.
+ * Week 1 = most recent complete 7-day block ending yesterday at first lock time;
+ * later weeks shift back by 7*(week-1) days so each week has a distinct range.
+ * Once locked, callers should freeze the window on the week result.
+ */
+export function scoringWindowForWeek(
+  week: number,
+  now = new Date(),
+): { start: string; end: string; yesterday: string } {
+  const base = scoringWindowEndingYesterday(now);
+  const shift = Math.max(0, week - 1) * 7;
+  if (shift === 0) return base;
+  return {
+    start: addDaysIso(base.start, -shift),
+    end: addDaysIso(base.end, -shift),
+    yesterday: addDaysIso(base.yesterday, -shift),
+  };
 }
 
 type MlbScheduleJson = {
@@ -232,7 +254,7 @@ export function sumHrsFromGameLog(
     games += 1;
     if (!lastGameDate || date > lastGameDate) lastGameDate = date;
     if (date === yesterday) {
-      hrsYesterday = hr;
+      hrsYesterday += hr; // doubleheaders sum
       playedYesterday = true;
     }
   }
@@ -288,8 +310,8 @@ export async function fetchTeamGamesInWindow(
   let n = 0;
   for (const day of json.dates ?? []) {
     for (const g of day.games ?? []) {
-      const st = g.status?.abstractGameState;
-      if (st === "Final" || st === "Live") n += 1;
+      // Completed games only — mid-game "Live" is not a finished appearance
+      if (g.status?.abstractGameState === "Final") n += 1;
     }
   }
   return n;
@@ -327,22 +349,20 @@ export async function fetchPlayerLiveIntel(
   }
   try {
     const season = opts?.season ?? new Date().getFullYear();
+    const tid = TEAM_ABBREV_TO_ID[teamAbbrev];
     const [splits, teamGames] = await Promise.all([
       fetchHittingGameLog(mlbId, season),
-      (() => {
-        const tid = TEAM_ABBREV_TO_ID[teamAbbrev];
-        return tid
-          ? fetchTeamGamesInWindow(tid, window.start, window.end)
-          : Promise.resolve(0);
-      })(),
+      tid
+        ? fetchTeamGamesInWindow(tid, window.start, window.end)
+        : Promise.resolve(0),
     ]);
     const summed = sumHrsFromGameLog(splits, window.start, window.end);
-    // re-compute yesterday specifically against window.yesterday
+    // Prefer window.yesterday for yday label (may differ from end when frozen)
     let hrsYesterday = 0;
     let playedYesterday = false;
     for (const s of splits) {
       if (s.date === window.yesterday) {
-        hrsYesterday = s.stat?.homeRuns ?? 0;
+        hrsYesterday += s.stat?.homeRuns ?? 0;
         playedYesterday = true;
       }
     }
@@ -413,17 +433,95 @@ export async function fetchHittersLiveIntel(
     }),
   );
 
+  // Cache team game counts once per team
+  const teamGameCache = new Map<number, number>();
+  await Promise.all(
+    [...teamIds].map(async (tid) => {
+      try {
+        teamGameCache.set(tid, await fetchTeamGamesInWindow(tid, window.start, window.end));
+      } catch {
+        teamGameCache.set(tid, 0);
+      }
+    }),
+  );
+
   const out: Record<string, MlbPlayerLiveIntel> = {};
-  // Concurrency limit ~6
   const queue = [...players];
   const workers = Array.from({ length: 6 }, async () => {
     while (queue.length) {
       const p = queue.shift();
       if (!p) break;
-      out[p.id] = await fetchPlayerLiveIntel(p.id, p.team, window, {
-        statusByMlbId,
-        season,
-      });
+      const mlbId = mlbIdForSeed(p.id);
+      if (!mlbId) {
+        out[p.id] = {
+          seedId: p.id,
+          mlbId: null,
+          injuryCode: "unknown",
+          injuryLabel: "Unmapped",
+          hrsInWindow: 0,
+          gamesInWindow: 0,
+          hrsYesterday: 0,
+          playedYesterday: false,
+          teamGamesInWindow: teamGameCache.get(TEAM_ABBREV_TO_ID[p.team] ?? -1) ?? 0,
+          lastGameDate: null,
+          source: "unmapped",
+          note: "No MLB person id for this seed player",
+        };
+        continue;
+      }
+      try {
+        const splits = await fetchHittingGameLog(mlbId, season);
+        const summed = sumHrsFromGameLog(splits, window.start, window.end);
+        let hrsYesterday = 0;
+        let playedYesterday = false;
+        for (const s of splits) {
+          if (s.date === window.yesterday) {
+            hrsYesterday += s.stat?.homeRuns ?? 0;
+            playedYesterday = true;
+          }
+        }
+        const status =
+          statusByMlbId.get(mlbId) ??
+          ({ code: "unknown" as const, label: "Status unknown" });
+        const teamGames =
+          teamGameCache.get(TEAM_ABBREV_TO_ID[p.team] ?? -1) ?? 0;
+        out[p.id] = {
+          seedId: p.id,
+          mlbId,
+          injuryCode: status.code,
+          injuryLabel: status.label,
+          hrsInWindow: summed.hrs,
+          gamesInWindow: summed.games,
+          hrsYesterday,
+          playedYesterday,
+          teamGamesInWindow: teamGames,
+          lastGameDate: summed.lastGameDate,
+          source: "live",
+          note:
+            status.code === "il"
+              ? `On list: ${status.label}`
+              : summed.games === 0 && teamGames > 0
+                ? "Team played; player did not appear"
+                : teamGames === 0
+                  ? "Team off / no games in window"
+                  : undefined,
+        };
+      } catch (e) {
+        out[p.id] = {
+          seedId: p.id,
+          mlbId,
+          injuryCode: "unknown",
+          injuryLabel: "Error",
+          hrsInWindow: 0,
+          gamesInWindow: 0,
+          hrsYesterday: 0,
+          playedYesterday: false,
+          teamGamesInWindow: teamGameCache.get(TEAM_ABBREV_TO_ID[p.team] ?? -1) ?? 0,
+          lastGameDate: null,
+          source: "error",
+          note: e instanceof Error ? e.message : "fetch failed",
+        };
+      }
     }
   });
   await Promise.all(workers);

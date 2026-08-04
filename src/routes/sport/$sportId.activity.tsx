@@ -53,7 +53,7 @@ function ActivityPage() {
               {a.title}
             </p>
             <p className="text-xs font-semibold text-ink-muted">{a.body}</p>
-            {a.href && (
+            {a.href?.startsWith("/") && !a.href.startsWith("//") && (
               <a
                 href={a.href}
                 className="mt-1 inline-block text-[11px] font-bold text-coral underline"

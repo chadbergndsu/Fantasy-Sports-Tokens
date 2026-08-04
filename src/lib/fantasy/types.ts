@@ -77,6 +77,8 @@ export interface Matchup {
   home: MatchupScore;
   away: MatchupScore;
   complete: boolean;
+  /** True once W/L/PF/PA applied to teams (idempotent settle) */
+  settled?: boolean;
   /** 0–100 live progress for demo scoreboard (Yahoo-beating feel) */
   liveProgress?: number;
   gamesLive?: number;

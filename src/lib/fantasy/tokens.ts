@@ -9,16 +9,43 @@ export function winningBid(bids: FaBid[]): FaBid | null {
   })[0]!;
 }
 
+/**
+ * Max tokens this team already has committed as their high bid on other open auctions.
+ * `exceptPlayerId` = auction being raised (don't double-count that bid).
+ */
+export function reservedTokens(
+  teamId: string,
+  auctions: FaAuction[],
+  exceptPlayerId?: string,
+): number {
+  let reserved = 0;
+  for (const a of auctions) {
+    if (a.resolved) continue;
+    if (exceptPlayerId && a.playerId === exceptPlayerId) continue;
+    const high = winningBid(a.bids);
+    if (high?.teamId === teamId) reserved += high.amount;
+  }
+  return reserved;
+}
+
 export function canBid(
   team: Team,
   amount: number,
   existingOnPlayer: number,
+  reservedElsewhere = 0,
 ): { ok: boolean; error?: string } {
   if (amount < 1) return { ok: false, error: "Bid at least 1 Beacon Token" };
   if (!Number.isInteger(amount)) return { ok: false, error: "Whole tokens only" };
-  const available = team.beaconTokens + existingOnPlayer;
+  // Available = balance + raise-on-this-player − escrow on other open auctions
+  const available = team.beaconTokens + existingOnPlayer - reservedElsewhere;
   if (amount > available) {
-    return { ok: false, error: `Only ${available} tokens available` };
+    return {
+      ok: false,
+      error:
+        available < 1
+          ? `Tokens reserved on other bids (${reservedElsewhere})`
+          : `Only ${available} tokens free (${reservedElsewhere} reserved)`,
+    };
   }
   return { ok: true };
 }

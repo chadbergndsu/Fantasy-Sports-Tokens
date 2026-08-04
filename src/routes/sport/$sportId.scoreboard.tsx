@@ -138,8 +138,9 @@ function HrScoreboard() {
             <Button
               type="button"
               onClick={() => {
-                advanceHrWeek();
-                toast.success("Advanced to next week");
+                const r = advanceHrWeek();
+                if (!r.ok) toast.error(r.error);
+                else toast.success("Advanced to next week");
               }}
             >
               Next week

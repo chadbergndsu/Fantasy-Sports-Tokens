@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { CHURCH, APP } from "@/lib/fantasy/brand";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,17 @@ const nav = [
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
+/** Avoid SSR/client persist mismatch until localStorage rehydrates. */
+function useStoreHydrated() {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    const unsub = useFantasyStore.persist.onFinishHydration(() => setHydrated(true));
+    setHydrated(useFantasyStore.persist.hasHydrated());
+    return unsub;
+  }, []);
+  return hydrated;
+}
+
 export function AppShell({
   children,
   title,
@@ -21,6 +33,7 @@ export function AppShell({
   subtitle?: string;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const hydrated = useStoreHydrated();
   const unread = useFantasyStore(
     (s) => s.notifications.filter((n) => !n.read).length,
   );
@@ -49,7 +62,7 @@ export function AppShell({
               )}
             >
               <Bell className="size-4" />
-              {unread > 0 && (
+              {hydrated && unread > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[10px] text-white">
                   {unread > 9 ? "9+" : unread}
                 </span>
@@ -93,7 +106,11 @@ export function AppShell({
             )}
           </div>
         )}
-        {children}
+        {!hydrated ? (
+          <p className="text-sm font-bold text-ink-muted">Loading your Beacon save…</p>
+        ) : (
+          children
+        )}
       </main>
 
       <footer className="border-t-[3px] border-ink bg-cream px-4 py-4 text-center text-xs font-semibold text-ink-muted">

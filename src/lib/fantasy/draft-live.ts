@@ -80,37 +80,53 @@ export function cpuPickPlayer(
   roster: Team["roster"],
 ): Player | null {
   if (available.length === 0) return null;
-  const filledPos = new Set(
-    roster.filter((s) => s.playerId && s.slot !== "BN").map((s) => s.slot),
-  );
-  const needs = roster
+  // Count empty non-flex slots by label so 2 RB needs both fill
+  const emptyNeeds = roster
     .filter((s) => !s.playerId && s.slot !== "BN" && s.slot !== "FLEX" && s.slot !== "UTIL")
     .map((s) => s.slot);
-
-  const needPos = needs.find((p) => !filledPos.has(p));
-  if (needPos) {
+  for (const needPos of emptyNeeds) {
     const match = [...available]
       .filter((p) => p.position === needPos)
       .sort((a, b) => b.projection - a.projection)[0];
     if (match) return match;
   }
+  // Flex hole
+  const needsFlex = roster.some((s) => !s.playerId && s.slot === "FLEX");
+  if (needsFlex) {
+    const flex = [...available]
+      .filter((p) => p.position === "RB" || p.position === "WR" || p.position === "TE")
+      .sort((a, b) => b.projection - a.projection)[0];
+    if (flex) return flex;
+  }
   return [...available].sort((a, b) => b.projection - a.projection)[0] ?? null;
 }
 
-/** Place player on first empty matching slot (or BN). */
-export function assignPlayerToRoster(
+export function canAssignPlayer(
   roster: Team["roster"],
   player: Player,
-): Team["roster"] {
+): boolean {
+  const next = tryAssignPlayerToRoster(roster, player);
+  return next !== null;
+}
+
+/** Place player on first empty matching slot (or BN). Returns null if no legal slot. */
+export function tryAssignPlayerToRoster(
+  roster: Team["roster"],
+  player: Player,
+): Team["roster"] | null {
   const next = roster.map((s) => ({ ...s }));
-  const flexLike = player.position === "RB" || player.position === "WR" || player.position === "TE";
+  const flexLike =
+    player.position === "RB" || player.position === "WR" || player.position === "TE";
   const exact = next.findIndex((s) => !s.playerId && s.slot === player.position);
   if (exact >= 0) {
     next[exact] = { ...next[exact]!, playerId: player.id };
     return next;
   }
   const flex = next.findIndex(
-    (s) => !s.playerId && (s.slot === "FLEX" || s.slot === "UTIL") && (flexLike || s.slot === "UTIL"),
+    (s) =>
+      !s.playerId &&
+      (s.slot === "FLEX" || s.slot === "UTIL") &&
+      (flexLike || s.slot === "UTIL"),
   );
   if (flex >= 0) {
     next[flex] = { ...next[flex]!, playerId: player.id };
@@ -121,12 +137,15 @@ export function assignPlayerToRoster(
     next[bn] = { ...next[bn]!, playerId: player.id };
     return next;
   }
-  // overflow: replace last BN or ignore
-  const anyEmpty = next.findIndex((s) => !s.playerId);
-  if (anyEmpty >= 0) {
-    next[anyEmpty] = { ...next[anyEmpty]!, playerId: player.id };
-  }
-  return next;
+  return null;
+}
+
+/** Place player on first empty matching slot (or BN). No-op if full. */
+export function assignPlayerToRoster(
+  roster: Team["roster"],
+  player: Player,
+): Team["roster"] {
+  return tryAssignPlayerToRoster(roster, player) ?? roster.map((s) => ({ ...s }));
 }
 
 export function clearRosters(teams: Team[]): Team[] {

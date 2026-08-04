@@ -1,8 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { cn } from "@/lib/utils";
+import { safeInternalHref } from "@/lib/utils/safe-href";
 
 export const Route = createFileRoute("/notifications")({
   component: NotificationsPage,
@@ -37,13 +38,13 @@ function NotificationsPage() {
                   Mark read
                 </Button>
               )}
-              {n.href && (
-                <a
-                  href={n.href}
+              {safeInternalHref(n.href) && (
+                <Link
+                  to={safeInternalHref(n.href)!}
                   className="inline-flex h-9 items-center rounded-xl comic-border bg-cream px-3 text-xs font-bold"
                 >
                   Open
-                </a>
+                </Link>
               )}
             </div>
           </li>

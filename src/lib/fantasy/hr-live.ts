@@ -1,7 +1,6 @@
 /**
  * Score Home Run League weeks with real MLB Stats API data.
- * Falls back to deterministic sim only when a player has no live mapping / fetch fails
- * and both sides still need a fair number.
+ * Competitive path: live HRs only (0 if error/unmapped). Explicit offline sim separate.
  */
 import type { HrDerbyState, HrWeekResult } from "./hr-derby";
 import {
@@ -13,7 +12,7 @@ import {
 } from "./hr-derby";
 import {
   fetchHittersLiveIntel,
-  scoringWindowEndingYesterday,
+  scoringWindowForWeek,
   type MlbPlayerLiveIntel,
 } from "./mlb-live";
 
@@ -26,7 +25,7 @@ export interface HrPlayerScoreDetail {
   hrsYesterday: number;
   playedYesterday: boolean;
   teamGamesInWindow: number;
-  source: "live" | "sim" | "unmapped" | "error";
+  source: "live" | "sim" | "unmapped" | "error" | "zero";
   note?: string;
 }
 
@@ -37,15 +36,18 @@ export interface HrLiveScoreBundle {
   details: Record<string, HrPlayerScoreDetail>;
   chadTotal: number;
   johnTotal: number;
-  source: "live" | "mixed" | "sim";
+  source: "live" | "mixed" | "sim" | "partial";
   fetchedAt: string;
 }
+
+export type ScoreMode = "competitive" | "offline-sim";
 
 export function buildLiveScoreBundle(
   state: HrDerbyState,
   week: number,
   intel: Record<string, MlbPlayerLiveIntel>,
   window: { start: string; end: string; yesterday: string },
+  mode: ScoreMode = "competitive",
 ): HrLiveScoreBundle {
   const pool = new Map(hrHitterPool().map((p) => [p.id, p]));
   const chadPicks = weekPicks(state.sides.chad, week);
@@ -55,12 +57,12 @@ export function buildLiveScoreBundle(
   const details: Record<string, HrPlayerScoreDetail> = {};
   let liveCount = 0;
   let simCount = 0;
+  let zeroCount = 0;
 
   for (const id of allIds) {
     const p = pool.get(id);
     const live = intel[id];
     if (live && live.source === "live") {
-      // IL players still score only real HRs (usually 0)
       playerHrs[id] = live.hrsInWindow;
       details[id] = {
         seedId: id,
@@ -75,7 +77,7 @@ export function buildLiveScoreBundle(
         note: live.note,
       };
       liveCount += 1;
-    } else {
+    } else if (mode === "offline-sim") {
       const hrs = simPlayerHomeRuns(id, week, p?.projection ?? 10);
       playerHrs[id] = hrs;
       details[id] = {
@@ -83,21 +85,45 @@ export function buildLiveScoreBundle(
         hrs,
         games: 0,
         injuryCode: live?.injuryCode ?? "unknown",
-        injuryLabel: live?.injuryLabel ?? "Sim fallback",
+        injuryLabel: live?.injuryLabel ?? "Offline sim",
         hrsYesterday: 0,
         playedYesterday: false,
         teamGamesInWindow: live?.teamGamesInWindow ?? 0,
-        source: live?.source === "unmapped" ? "unmapped" : "sim",
-        note: live?.note ?? "Used demo sim (live data unavailable)",
+        source: "sim",
+        note: "Explicit offline simulation",
       };
       simCount += 1;
+    } else {
+      // Competitive: never invent HRs
+      playerHrs[id] = 0;
+      details[id] = {
+        seedId: id,
+        hrs: 0,
+        games: 0,
+        injuryCode: live?.injuryCode ?? "unknown",
+        injuryLabel: live?.injuryLabel ?? "No live data",
+        hrsYesterday: 0,
+        playedYesterday: false,
+        teamGamesInWindow: live?.teamGamesInWindow ?? 0,
+        source: live?.source === "unmapped" ? "unmapped" : live?.source === "error" ? "error" : "zero",
+        note:
+          live?.note ??
+          (live?.source === "unmapped"
+            ? "No MLB id — scored 0 (competitive)"
+            : "Live fetch failed — scored 0 (competitive)"),
+      };
+      zeroCount += 1;
     }
   }
 
   const chadTotal = sumHrsForPicks(chadPicks, playerHrs);
   const johnTotal = sumHrsForPicks(johnPicks, playerHrs);
-  const source: HrLiveScoreBundle["source"] =
-    simCount === 0 ? "live" : liveCount === 0 ? "sim" : "mixed";
+  let source: HrLiveScoreBundle["source"];
+  if (simCount > 0 && liveCount === 0) source = "sim";
+  else if (simCount > 0) source = "mixed";
+  else if (zeroCount > 0 && liveCount > 0) source = "partial";
+  else if (zeroCount > 0 && liveCount === 0) source = "partial";
+  else source = "live";
 
   return {
     week,
@@ -111,11 +137,32 @@ export function buildLiveScoreBundle(
   };
 }
 
+/** Recompute season series from all locked week results. */
+export function recomputeHrSeason(state: HrDerbyState): HrDerbyState["season"] {
+  let chadWins = 0;
+  let johnWins = 0;
+  let ties = 0;
+  let chadHrs = 0;
+  let johnHrs = 0;
+  for (const r of Object.values(state.resultsByWeek)) {
+    if (!r.locked) continue;
+    chadHrs += r.chadTotal;
+    johnHrs += r.johnTotal;
+    if (r.chadTotal > r.johnTotal) chadWins += 1;
+    else if (r.johnTotal > r.chadTotal) johnWins += 1;
+    else ties += 1;
+  }
+  return { chadWins, johnWins, ties, chadHrs, johnHrs };
+}
+
 export async function fetchLiveHrScores(
   state: HrDerbyState,
   week: number,
+  mode: ScoreMode = "competitive",
 ): Promise<HrLiveScoreBundle> {
-  const window = scoringWindowEndingYesterday();
+  // Prefer window frozen at first lock for this week
+  const frozen = state.resultsByWeek[week]?.window;
+  const window = frozen ?? scoringWindowForWeek(week);
   const chadPicks = weekPicks(state.sides.chad, week);
   const johnPicks = weekPicks(state.sides.john, week);
   const allIds = [...new Set([...chadPicks, ...johnPicks])];
@@ -124,11 +171,14 @@ export async function fetchLiveHrScores(
     .map((id) => pool.get(id))
     .filter((p): p is NonNullable<typeof p> => Boolean(p))
     .map((p) => ({ id: p.id, team: p.team }));
-  const intel = await fetchHittersLiveIntel(players, window);
-  return buildLiveScoreBundle(state, week, intel, window);
+  const intel =
+    mode === "offline-sim"
+      ? ({} as Record<string, MlbPlayerLiveIntel>)
+      : await fetchHittersLiveIntel(players, window);
+  return buildLiveScoreBundle(state, week, intel, window, mode);
 }
 
-/** Apply a live bundle onto state (lock or refresh). */
+/** Apply a live bundle onto state (lock or refresh). Always recomputes season from locked weeks. */
 export function applyLiveScoreToState(
   state: HrDerbyState,
   bundle: HrLiveScoreBundle,
@@ -137,29 +187,8 @@ export function applyLiveScoreToState(
   const week = bundle.week;
   const existing = state.resultsByWeek[week];
   const wasLocked = Boolean(existing?.locked);
-
-  // Season accounting: only when newly locking
-  let season = { ...state.season };
-  if (opts.lock && !wasLocked) {
-    season = {
-      ...season,
-      chadHrs: season.chadHrs + bundle.chadTotal,
-      johnHrs: season.johnHrs + bundle.johnTotal,
-      chadWins:
-        season.chadWins + (bundle.chadTotal > bundle.johnTotal ? 1 : 0),
-      johnWins:
-        season.johnWins + (bundle.johnTotal > bundle.chadTotal ? 1 : 0),
-      ties: season.ties + (bundle.chadTotal === bundle.johnTotal ? 1 : 0),
-    };
-  } else if (opts.lock && wasLocked && existing) {
-    // re-lock refresh: replace season contrib for this week
-    season = {
-      ...season,
-      chadHrs: season.chadHrs - existing.chadTotal + bundle.chadTotal,
-      johnHrs: season.johnHrs - existing.johnTotal + bundle.johnTotal,
-    };
-    // wins not recomputed on refresh for simplicity
-  }
+  // Freeze window on first write for this week
+  const window = existing?.window ?? bundle.window;
 
   const result: HrWeekResult = {
     week,
@@ -169,21 +198,26 @@ export function applyLiveScoreToState(
     complete: opts.lock || wasLocked,
     locked: opts.lock || wasLocked,
     source: bundle.source,
-    window: bundle.window,
+    window,
     details: bundle.details,
     fetchedAt: bundle.fetchedAt,
   };
 
-  return {
+  const next: HrDerbyState = {
     ...state,
     resultsByWeek: { ...state.resultsByWeek, [week]: result },
-    season,
   };
+  // Only count locked weeks toward season
+  if (result.locked) {
+    next.season = recomputeHrSeason(next);
+  }
+  return next;
 }
 
 export async function lockWeekWithLiveData(
   state: HrDerbyState,
   week: number,
+  mode: ScoreMode = "competitive",
 ): Promise<{ state: HrDerbyState; bundle: HrLiveScoreBundle } | { error: string }> {
   if (!bothSidesReady(state, week)) {
     return { error: "Both Chad and John need 3 picks" };
@@ -191,22 +225,26 @@ export async function lockWeekWithLiveData(
   if (state.resultsByWeek[week]?.locked) {
     return { error: "Already locked — use refresh to update live HRs" };
   }
-  const bundle = await fetchLiveHrScores(state, week);
+  const bundle = await fetchLiveHrScores(state, week, mode);
   return { state: applyLiveScoreToState(state, bundle, { lock: true }), bundle };
 }
 
 export async function refreshWeekLiveData(
   state: HrDerbyState,
   week: number,
+  mode: ScoreMode = "competitive",
 ): Promise<{ state: HrDerbyState; bundle: HrLiveScoreBundle } | { error: string }> {
-  if (!bothSidesReady(state, week) && !state.resultsByWeek[week]) {
-    return { error: "Need picks first" };
-  }
-  // Allow refresh even if only one side has picks for preview? Prefer both for fairness.
   const chad = weekPicks(state.sides.chad, week);
   const john = weekPicks(state.sides.john, week);
   if (chad.length + john.length === 0) return { error: "No picks to score" };
-  const bundle = await fetchLiveHrScores(state, week);
+  if (!bothSidesReady(state, week) && !state.resultsByWeek[week]?.locked) {
+    return { error: "Both sides need 3 picks to score" };
+  }
+  const bundle = await fetchLiveHrScores(state, week, mode);
   const lock = Boolean(state.resultsByWeek[week]?.locked);
-  return { state: applyLiveScoreToState(state, bundle, { lock }), bundle };
+  // Preview (unlocked) still writes result but keep unlocked unless already locked
+  return {
+    state: applyLiveScoreToState(state, bundle, { lock }),
+    bundle,
+  };
 }

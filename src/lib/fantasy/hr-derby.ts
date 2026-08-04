@@ -27,8 +27,8 @@ export interface HrWeekResult {
   johnTotal: number;
   complete: boolean;
   locked: boolean;
-  /** live = Stats API game logs; sim = offline fallback */
-  source?: "live" | "mixed" | "sim";
+  /** live = Stats API; partial = live + zeros for gaps; sim = offline */
+  source?: "live" | "mixed" | "sim" | "partial";
   window?: { start: string; end: string; yesterday: string };
   details?: Record<
     string,
@@ -41,7 +41,7 @@ export interface HrWeekResult {
       hrsYesterday: number;
       playedYesterday: boolean;
       teamGamesInWindow: number;
-      source: "live" | "sim" | "unmapped" | "error";
+      source: "live" | "sim" | "unmapped" | "error" | "zero";
       note?: string;
     }
   >;
@@ -231,17 +231,26 @@ export function lockAndScoreWeek(state: HrDerbyState, week: number): HrDerbyStat
   };
 }
 
+/**
+ * Advance only when current week is locked (or not both-ready so user abandons).
+ * Never auto sim-lock — competitive weeks must use lockHrWeekLive / offline sim explicitly.
+ */
 export function advanceHrWeek(state: HrDerbyState): HrDerbyState {
   if (state.currentWeek >= state.totalWeeks) return state;
   const week = state.currentWeek;
-  let next = state;
-  if (bothSidesReady(state, week) && !state.resultsByWeek[week]?.locked) {
-    next = lockAndScoreWeek(state, week);
-  }
+  const locked = Boolean(state.resultsByWeek[week]?.locked);
+  const both = bothSidesReady(state, week);
+  // Block advance if both ready but not locked — force explicit lock
+  if (both && !locked) return state;
   return {
-    ...next,
-    currentWeek: Math.min(next.currentWeek + 1, next.totalWeeks),
+    ...state,
+    currentWeek: Math.min(state.currentWeek + 1, state.totalWeeks),
   };
+}
+
+export function setHrCurrentWeek(state: HrDerbyState, week: number): HrDerbyState {
+  const w = Math.max(1, Math.min(state.totalWeeks, Math.floor(week)));
+  return { ...state, currentWeek: w };
 }
 
 export function joinHrDerby(

@@ -7,13 +7,13 @@ export const MLB_PERSON_IDS: Record<string, number> = {
   "m5": 605141, // Mookie Betts
   "m6": 518692, // Freddie Freeman
   "m7": 665742, // Juan Soto
-  "m8": 575929, // Willson Contreras
+  "m8": 575929, // Willson Contreras (STL)
   "m9": 668939, // Adley Rutschman
   "m10": 665489, // Vladimir Guerrero Jr.
   "m11": 543760, // Marcus Semien
   "m12": 514888, // Jose Altuve
   "m13": 646240, // Rafael Devers
-  "m14": 150369, // Julio Ramirez
+  "m14": 608070, // José Ramírez
   "m15": 607208, // Trea Turner
   "m16": 670541, // Yordan Alvarez
   "m17": 660670, // Ronald Acuña Jr.
@@ -25,13 +25,13 @@ export const MLB_PERSON_IDS: Record<string, number> = {
   "m29": 663728, // Cal Raleigh
   "m32": 547180, // Bryce Harper
   "m33": 545361, // Mike Trout
-  "m34": 425649, // Enrique Cruz
+  "m34": 682829, // Elly De La Cruz
   "m35": 683679, // Jesus Rodriguez
   "m38": 650402, // Gleyber Torres
   "m39": 571448, // Nolan Arenado
   "m41": 521692, // Salvador Perez
   "m42": 592663, // J.T. Realmuto
-  "m43": 673237, // Yainer Diaz
+  "m43": 650490, // Yandy Díaz (TB)
   "m44": 663886, // Tyler Stephenson
   "m45": 543309, // Kyle Higashioka
   "m46": 681807, // David Fry
@@ -44,7 +44,7 @@ export const MLB_PERSON_IDS: Record<string, number> = {
   "m53": 647304, // Josh Naylor
   "m54": 467793, // Carlos Santana
   "m55": 663624, // Ryan Mountcastle
-  "m56": 673237, // Yainer Diaz
+  "m56": 673237, // Yainer Diaz (HOU)
   "m57": 666018, // Jonathan Aranda
   "m58": 663993, // Nathaniel Lowe
   "m59": 519203, // Anthony Rizzo
@@ -68,7 +68,7 @@ export const MLB_PERSON_IDS: Record<string, number> = {
   "m77": 673962, // Josh Jung
   "m78": 670623, // Isaac Paredes
   "m79": 641857, // Ryan McMahon
-  "m80": 663158, // Robert Suarez
+  "m80": 553993, // Eugenio Suárez
   "m81": 672580, // Maikel Garcia
   "m82": 666624, // Christopher Morel
   "m83": 600869, // Jeimer Candelario
@@ -76,7 +76,7 @@ export const MLB_PERSON_IDS: Record<string, number> = {
   "m85": 656305, // Matt Chapman
   "m86": 676609, // José Caballero
   "m87": 596019, // Francisco Lindor
-  "m88": 110026, // Cal Abrams
+  "m88": 682928, // CJ Abrams
   "m89": 666182, // Bo Bichette
   "m90": 593428, // Xander Bogaerts
   "m91": 621020, // Dansby Swanson
@@ -128,7 +128,7 @@ export const MLB_PERSON_IDS: Record<string, number> = {
   "m192": 668715, // Spencer Steer
   "m193": 663697, // Jonathan India
   "m194": 668930, // Brice Turang
-  "m195": 575929, // Willson Contreras
+  "m195": 661388, // William Contreras (MIL)
   "m196": 669003, // Garrett Mitchell
   "m197": 673490, // Ha-Seong Kim
   "m198": 678877, // Jhonkensy Noel

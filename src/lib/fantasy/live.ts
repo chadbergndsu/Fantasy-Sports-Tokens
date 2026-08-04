@@ -145,15 +145,57 @@ export function computeWeeklyAwards(
   };
 }
 
+/**
+ * Apply W/L/PF/PA for a completed matchup once (idempotent via settled flag).
+ */
+export function settleMatchupIntoStandings(
+  league: League,
+  matchupId: string,
+): League {
+  const m = league.matchups.find((x) => x.id === matchupId);
+  if (!m || !m.complete || m.settled) return league;
+  const teams = league.teams.map((t) => ({ ...t }));
+  const home = teams.find((t) => t.id === m.home.teamId);
+  const away = teams.find((t) => t.id === m.away.teamId);
+  if (!home || !away) return league;
+  home.pointsFor += m.home.points;
+  home.pointsAgainst += m.away.points;
+  away.pointsFor += m.away.points;
+  away.pointsAgainst += m.home.points;
+  if (m.home.points > m.away.points) {
+    home.wins += 1;
+    away.losses += 1;
+  } else if (m.away.points > m.home.points) {
+    away.wins += 1;
+    home.losses += 1;
+  } else {
+    home.ties += 1;
+    away.ties += 1;
+  }
+  const matchups = league.matchups.map((x) =>
+    x.id === matchupId ? { ...x, settled: true, liveProgress: 100 } : x,
+  );
+  return { ...league, teams, matchups };
+}
+
+/** Finalize all complete but unsettled matchups for a week. */
+export function finalizeWeek(league: League, week: number): League {
+  let next = league;
+  for (const m of league.matchups) {
+    if (m.week !== week || !m.complete || m.settled) continue;
+    next = settleMatchupIntoStandings(next, m.id);
+  }
+  return next;
+}
+
 /** Advance live progress for current-week incomplete matchups (demo tick). */
 export function tickLiveScores(league: League): League {
-  const matchups = league.matchups.map((m) => {
+  let matchups = league.matchups.map((m) => {
     if (m.week !== league.currentWeek) return m;
     if (m.complete) return { ...m, liveProgress: 100 };
     const prev = m.liveProgress ?? 40;
     const next = Math.min(100, prev + 7 + (m.id.length % 5));
     const complete = next >= 100;
-    // Scale points slightly upward as games finish (demo drama)
     const scale = complete ? 1.08 : 1 + (next - prev) / 400;
     return {
       ...m,
@@ -172,5 +214,12 @@ export function tickLiveScores(league: League): League {
       },
     };
   });
-  return { ...league, matchups };
+  let next: League = { ...league, matchups };
+  for (const m of matchups) {
+    if (m.week === league.currentWeek && m.complete && !m.settled) {
+      next = settleMatchupIntoStandings(next, m.id);
+      matchups = next.matchups;
+    }
+  }
+  return next;
 }

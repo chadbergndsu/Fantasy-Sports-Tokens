@@ -929,6 +929,7 @@ function simulateThroughWeek(
         home.ties += 1;
         away.ties += 1;
       }
+      m.settled = true;
     }
   }
 }
