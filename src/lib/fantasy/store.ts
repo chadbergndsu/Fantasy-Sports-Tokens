@@ -9,7 +9,11 @@ import {
   seedTrophies,
   playerMap,
 } from "./seed";
-import { applyOptimizedRoster, optimizedLineup } from "./coach";
+import {
+  applyOptimizedRoster,
+  canSwapRosterSlots,
+  optimizedLineup,
+} from "./coach";
 import {
   assignPlayerToRoster,
   clearRosters,
@@ -879,14 +883,9 @@ export const useFantasyStore = create<FantasyStore>()(
         if (L.lineupsLocked) return { ok: false, error: "Lineups are locked" };
         const team = L.teams.find((t) => t.id === L.userTeamId);
         if (!team) return { ok: false, error: "No team" };
-        if (
-          slotA < 0 ||
-          slotB < 0 ||
-          slotA >= team.roster.length ||
-          slotB >= team.roster.length
-        ) {
-          return { ok: false, error: "Bad slots" };
-        }
+        const players = playerMap(sport);
+        const check = canSwapRosterSlots(team.roster, slotA, slotB, players);
+        if (!check.ok) return { ok: false, error: check.error };
         const roster = team.roster.map((s) => ({ ...s }));
         const a = roster[slotA]!;
         const b = roster[slotB]!;

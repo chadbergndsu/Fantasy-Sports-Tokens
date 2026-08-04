@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeagueNav } from "@/components/fantasy/league-nav";
@@ -46,19 +46,31 @@ function CoachPage() {
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-3xl comic-border comic-shadow bg-cream p-4">
-            <p className="text-sm font-bold text-ink-muted">
-              One-tap optimal lineup (greedy by slot + score)
-            </p>
-            <Button
-              type="button"
-              onClick={() => {
-                const r = applyOptimalLineup(sport);
-                if (!r.ok) toast.error(r.error ?? "Failed");
-                else toast.success("Lineup optimized!");
-              }}
-            >
-              Apply optimal lineup
-            </Button>
+            <div>
+              <p className="text-sm font-bold text-ink-muted">
+                Advice only — you set the lineup on Roster
+              </p>
+              <p className="text-xs font-semibold text-ink-muted">
+                Tap players there to start/sit manually, or use one-tap optimize
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline">
+                <Link to="/sport/$sportId/roster" params={{ sportId: sport }}>
+                  Edit lineup
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const r = applyOptimalLineup(sport);
+                  if (!r.ok) toast.error(r.error ?? "Failed");
+                  else toast.success("Lineup optimized — tweak on Roster anytime");
+                }}
+              >
+                Apply optimal
+              </Button>
+            </div>
           </div>
 
           <ul className="space-y-2">

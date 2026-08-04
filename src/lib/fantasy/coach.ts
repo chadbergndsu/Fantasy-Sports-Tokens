@@ -7,6 +7,61 @@ function injuryPenalty(p: Player): number {
   return 1;
 }
 
+/** Whether a player can occupy a roster slot label (BN/FLEX/UTIL flexible). */
+export function playerEligibleForSlot(
+  player: Pick<Player, "position">,
+  slot: string,
+): boolean {
+  if (slot === "BN" || slot === "UTIL") return true;
+  if (slot === "FLEX") {
+    return (
+      player.position === "RB" ||
+      player.position === "WR" ||
+      player.position === "TE"
+    );
+  }
+  return player.position === slot;
+}
+
+/**
+ * Swap players between two roster indices if both sides are position-eligible.
+ * Empty slots are always allowed on either side.
+ */
+export function canSwapRosterSlots(
+  roster: Team["roster"],
+  slotA: number,
+  slotB: number,
+  players: Map<string, Player>,
+): { ok: true } | { ok: false; error: string } {
+  if (slotA === slotB) return { ok: false, error: "Pick two different slots" };
+  if (
+    slotA < 0 ||
+    slotB < 0 ||
+    slotA >= roster.length ||
+    slotB >= roster.length
+  ) {
+    return { ok: false, error: "Bad slots" };
+  }
+  const a = roster[slotA]!;
+  const b = roster[slotB]!;
+  const playerA = a.playerId ? players.get(a.playerId) : null;
+  const playerB = b.playerId ? players.get(b.playerId) : null;
+  if (!playerA && !playerB) return { ok: false, error: "Both slots empty" };
+  if (playerA && !playerEligibleForSlot(playerA, b.slot)) {
+    return {
+      ok: false,
+      error: `${playerA.name} can’t play ${b.slot} (needs ${playerA.position})`,
+    };
+  }
+  if (playerB && !playerEligibleForSlot(playerB, a.slot)) {
+    return {
+      ok: false,
+      error: `${playerB.name} can’t play ${a.slot} (needs ${playerB.position})`,
+    };
+  }
+  return { ok: true };
+}
+
 /** Weekly start/sit score = projection × injury × mild variance. */
 export function lineupScore(
   player: Player,
