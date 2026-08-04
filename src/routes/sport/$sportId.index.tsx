@@ -7,7 +7,6 @@ import { RankAvatar } from "@/components/fantasy/rank-avatar";
 import { Button } from "@/components/ui/button";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { isSportId, SPORTS } from "@/lib/fantasy/sports";
-import type { SportId } from "@/lib/fantasy/types";
 import { computeStandings, getUserTeam, weekMatchups } from "@/lib/fantasy/logic";
 import { enrichMatchup } from "@/lib/fantasy/live";
 import { insightForTeam } from "@/lib/fantasy/insights";
