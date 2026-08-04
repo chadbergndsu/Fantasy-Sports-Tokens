@@ -26,6 +26,7 @@ import { Route as SportSportIdFellowshipRouteImport } from './routes/sport/$spor
 import { Route as SportSportIdFreeAgentsRouteImport } from './routes/sport/$sportId.free-agents'
 import { Route as SportSportIdInsightsRouteImport } from './routes/sport/$sportId.insights'
 import { Route as SportSportIdMatchupsRouteImport } from './routes/sport/$sportId.matchups'
+import { Route as SportSportIdPicksRouteImport } from './routes/sport/$sportId.picks'
 import { Route as SportSportIdPowerRouteImport } from './routes/sport/$sportId.power'
 import { Route as SportSportIdRecapRouteImport } from './routes/sport/$sportId.recap'
 import { Route as SportSportIdResearchRouteImport } from './routes/sport/$sportId.research'
@@ -121,6 +122,11 @@ const SportSportIdMatchupsRoute = SportSportIdMatchupsRouteImport.update({
   path: '/matchups',
   getParentRoute: () => SportSportIdRoute,
 } as any)
+const SportSportIdPicksRoute = SportSportIdPicksRouteImport.update({
+  id: '/picks',
+  path: '/picks',
+  getParentRoute: () => SportSportIdRoute,
+} as any)
 const SportSportIdPowerRoute = SportSportIdPowerRouteImport.update({
   id: '/power',
   path: '/power',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/sport/$sportId/free-agents': typeof SportSportIdFreeAgentsRoute
   '/sport/$sportId/insights': typeof SportSportIdInsightsRoute
   '/sport/$sportId/matchups': typeof SportSportIdMatchupsRoute
+  '/sport/$sportId/picks': typeof SportSportIdPicksRoute
   '/sport/$sportId/power': typeof SportSportIdPowerRoute
   '/sport/$sportId/recap': typeof SportSportIdRecapRoute
   '/sport/$sportId/research': typeof SportSportIdResearchRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/sport/$sportId/free-agents': typeof SportSportIdFreeAgentsRoute
   '/sport/$sportId/insights': typeof SportSportIdInsightsRoute
   '/sport/$sportId/matchups': typeof SportSportIdMatchupsRoute
+  '/sport/$sportId/picks': typeof SportSportIdPicksRoute
   '/sport/$sportId/power': typeof SportSportIdPowerRoute
   '/sport/$sportId/recap': typeof SportSportIdRecapRoute
   '/sport/$sportId/research': typeof SportSportIdResearchRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/sport/$sportId/free-agents': typeof SportSportIdFreeAgentsRoute
   '/sport/$sportId/insights': typeof SportSportIdInsightsRoute
   '/sport/$sportId/matchups': typeof SportSportIdMatchupsRoute
+  '/sport/$sportId/picks': typeof SportSportIdPicksRoute
   '/sport/$sportId/power': typeof SportSportIdPowerRoute
   '/sport/$sportId/recap': typeof SportSportIdRecapRoute
   '/sport/$sportId/research': typeof SportSportIdResearchRoute
@@ -262,6 +271,7 @@ export interface FileRouteTypes {
     | '/sport/$sportId/free-agents'
     | '/sport/$sportId/insights'
     | '/sport/$sportId/matchups'
+    | '/sport/$sportId/picks'
     | '/sport/$sportId/power'
     | '/sport/$sportId/recap'
     | '/sport/$sportId/research'
@@ -288,6 +298,7 @@ export interface FileRouteTypes {
     | '/sport/$sportId/free-agents'
     | '/sport/$sportId/insights'
     | '/sport/$sportId/matchups'
+    | '/sport/$sportId/picks'
     | '/sport/$sportId/power'
     | '/sport/$sportId/recap'
     | '/sport/$sportId/research'
@@ -315,6 +326,7 @@ export interface FileRouteTypes {
     | '/sport/$sportId/free-agents'
     | '/sport/$sportId/insights'
     | '/sport/$sportId/matchups'
+    | '/sport/$sportId/picks'
     | '/sport/$sportId/power'
     | '/sport/$sportId/recap'
     | '/sport/$sportId/research'
@@ -457,6 +469,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SportSportIdMatchupsRouteImport
       parentRoute: typeof SportSportIdRoute
     }
+    '/sport/$sportId/picks': {
+      id: '/sport/$sportId/picks'
+      path: '/picks'
+      fullPath: '/sport/$sportId/picks'
+      preLoaderRoute: typeof SportSportIdPicksRouteImport
+      parentRoute: typeof SportSportIdRoute
+    }
     '/sport/$sportId/power': {
       id: '/sport/$sportId/power'
       path: '/power'
@@ -526,6 +545,7 @@ interface SportSportIdRouteChildren {
   SportSportIdFreeAgentsRoute: typeof SportSportIdFreeAgentsRoute
   SportSportIdInsightsRoute: typeof SportSportIdInsightsRoute
   SportSportIdMatchupsRoute: typeof SportSportIdMatchupsRoute
+  SportSportIdPicksRoute: typeof SportSportIdPicksRoute
   SportSportIdPowerRoute: typeof SportSportIdPowerRoute
   SportSportIdRecapRoute: typeof SportSportIdRecapRoute
   SportSportIdResearchRoute: typeof SportSportIdResearchRoute
@@ -547,6 +567,7 @@ const SportSportIdRouteChildren: SportSportIdRouteChildren = {
   SportSportIdFreeAgentsRoute: SportSportIdFreeAgentsRoute,
   SportSportIdInsightsRoute: SportSportIdInsightsRoute,
   SportSportIdMatchupsRoute: SportSportIdMatchupsRoute,
+  SportSportIdPicksRoute: SportSportIdPicksRoute,
   SportSportIdPowerRoute: SportSportIdPowerRoute,
   SportSportIdRecapRoute: SportSportIdRecapRoute,
   SportSportIdResearchRoute: SportSportIdResearchRoute,

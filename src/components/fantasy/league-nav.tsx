@@ -3,7 +3,7 @@ import { SPORTS } from "@/lib/fantasy/sports";
 import type { SportId } from "@/lib/fantasy/types";
 import { cn } from "@/lib/utils";
 
-const rows = [
+const standardRows = [
   [
     { suffix: "", label: "Home" },
     { suffix: "/scoreboard", label: "Live" },
@@ -26,6 +26,16 @@ const rows = [
     { suffix: "/fellowship", label: "Chat" },
     { suffix: "/recap", label: "Recap" },
     { suffix: "/commissioner", label: "Commish" },
+  ],
+] as const;
+
+/** Home Run League — Chad vs John pick-3 */
+const hrRows = [
+  [
+    { suffix: "", label: "Home" },
+    { suffix: "/picks", label: "Pick 3" },
+    { suffix: "/scoreboard", label: "Board" },
+    { suffix: "/fellowship", label: "Chat" },
   ],
 ] as const;
 
@@ -66,6 +76,7 @@ function NavRow({
 export function LeagueNav({ sport, path }: { sport: SportId; path: string }) {
   const meta = SPORTS[sport];
   const base = `/sport/${sport}`;
+  const rows = sport === "mlb" ? hrRows : standardRows;
   return (
     <div className="mb-5 space-y-2">
       <p className="font-display text-sm font-bold text-ink-muted">

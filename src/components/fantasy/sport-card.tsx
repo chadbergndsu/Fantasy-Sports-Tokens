@@ -25,7 +25,7 @@ export function SportCard({ sport, league }: { sport: SportId; league: League })
         <div>
           {featured && (
             <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-coral">
-              Featured · buddy test
+              Featured · Chad vs John · pick 3 HRs
             </p>
           )}
           <p className="text-4xl" aria-hidden>
@@ -46,7 +46,9 @@ export function SportCard({ sport, league }: { sport: SportId; league: League })
       </div>
       <p className="mt-3 text-xs font-medium text-ink-muted">{meta.scoringLabel}</p>
       <p className="mt-1 text-xs font-bold text-ink">
-        Week {league.currentWeek} · {league.teamCount} teams · Code {league.code}
+        {sport === "mlb"
+          ? `HR picks · Code ${league.code}`
+          : `Week ${league.currentWeek} · ${league.teamCount} teams · Code ${league.code}`}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild size="sm">

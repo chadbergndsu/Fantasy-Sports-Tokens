@@ -1,44 +1,31 @@
-# MLB test — for John ⚾
+# Home Run League — for John 💥
 
-**Lighthouse Fantasy · LBC Beacon League (MLB)**  
-No account. No money league. Guest demo — works on phone data or any Wi‑Fi.
+**Lighthouse Fantasy · Chad vs John**  
+No account. No money. Pick **3 hitters** each week — most home runs wins.
 
-## Fastest path (public)
+## Fastest path
 
-1. Open: **`https://lighthouse-fantasy.vercel.app/play/mlb`**
-2. Tap **I'm John — join MLB now**
-3. You’re on the **Live scores** board — win % and projections update when you hit **Refresh live**
+1. Open: **https://lighthouse-fantasy.vercel.app/play/mlb**
+2. Tap **I'm John**
+3. Tap **3 hitters** who you think will go yard this week
+4. Switch to Chad (or have Chad pick on the same phone) → **I'm Chad** / Play as Chad
+5. When both have 3 picks → **Lock & score week**
+6. Check **Board** for the bomb tally
 
-### Local / LAN (optional)
+## Rules (simple)
 
-- Local: `http://localhost:8080/play/mlb`
-- Same Wi‑Fi as Chad’s laptop: `http://192.168.254.84:8080/play/mlb` (laptop must be on + `npm run dev`)
+- Each manager: **exactly 3 hitters** per week  
+- Score = home runs those three hit that week (demo sim; real MLB slate still shows on the board)  
+- Same player can appear on both sides — you each get credit  
+- Season: week wins + total HRs  
 
-## What to poke
+## Codes
 
-| Tap | Why |
-|-----|-----|
-| **Live** | Scoreboard + win probability (better than a plain Yahoo list) |
-| **Roster** | Your team — *John's Diamond Crew* |
-| **Coach** | Start/Sit advice + apply optimal lineup |
-| **Standings** | Place icons (crown → lantern) + Cup cut |
-| **Chat** | Fellowship + pin a verse + watch-party RSVP |
-| **Tokens** | Free agents with Beacon Tokens (not FAAB $) |
-| **Research** | Player board with buzz/trends |
-
-## Codes (if you use manual signup)
-
-- MLB: **`BEACON-MLB`**
-- NFL: `BEACON-NFL` (optional later)
-- CFB: `BEACON-CFB` (optional later)
-
-## If something looks old
-
-Settings → **Reset demo** → go back to `/play/mlb` and join again.
+- HR League: **`BEACON-HR`**
 
 ## Feedback for Chad
 
-What felt confusing? What felt better than Yahoo? Any crash on phone (~390px width)?
+Too easy? Want real Statcast HRs next? Any crash on phone?
 
 ---
 

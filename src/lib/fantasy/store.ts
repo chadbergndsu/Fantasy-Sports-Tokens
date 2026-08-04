@@ -25,6 +25,15 @@ import {
 import { canBid, cpuBidAmount, openAuction, winningBid } from "./tokens";
 import { VERSES } from "./bible";
 import { tickLiveScores } from "./live";
+import {
+  advanceHrWeek,
+  createHrDerby,
+  joinHrDerby,
+  lockAndScoreWeek,
+  toggleHitterPick,
+  type HrSideId,
+  type HrDerbyState,
+} from "./hr-derby";
 import type {
   ActivityItem,
   AppNotification,
@@ -41,8 +50,17 @@ import { BEACON_TOKEN_START } from "./types";
 interface FantasyActions {
   setDisplayName: (name: string) => void;
   joinLeague: (sport: SportId, code?: string) => { ok: boolean; error?: string };
-  /** One-tap MLB join for buddy John (or any guest name) */
+  /** Join Chad vs John Home Run League as a side */
+  joinHrDerby: (
+    side: HrSideId,
+    displayName?: string,
+  ) => { ok: boolean; error?: string };
+  /** @deprecated use joinHrDerby — maps name to john/chad */
   joinMlbAsGuest: (displayName?: string) => { ok: boolean; error?: string };
+  setHrActiveSide: (side: HrSideId) => void;
+  toggleHrPick: (playerId: string) => { ok: boolean; error?: string };
+  lockHrWeek: () => { ok: boolean; error?: string };
+  advanceHrWeek: () => void;
   leaveLeague: (sport: SportId) => void;
   resetDemo: () => void;
   setLastSport: (sport: SportId | null) => void;
@@ -108,7 +126,7 @@ function welcomeNotes(): AppNotification[] {
       id: "n-welcome",
       sport: null,
       title: "Welcome to Lighthouse Fantasy",
-      body: "Pick NFL, CFB, or MLB — fellowship first, Beacon Tokens not money.",
+      body: "Home Run League (Chad vs John) · NFL · CFB — fellowship first.",
       at: new Date().toISOString(),
       read: false,
       href: "/",
@@ -129,6 +147,7 @@ const initial = (): FantasyState => ({
   version: APP.version,
   profile: { displayName: "Guest Manager", guest: true },
   leagues: createInitialLeagues(),
+  hrDerby: createHrDerby(),
   lastSport: null,
   notifications: welcomeNotes(),
   trophies: seedTrophies(),
@@ -294,20 +313,23 @@ export const useFantasyStore = create<FantasyStore>()(
         })),
 
       joinLeague: (sport, code) => {
+        if (sport === "mlb") {
+          const c = (code ?? "").trim().toUpperCase();
+          if (c && c !== "BEACON-HR" && c !== "BEACON-MLB") {
+            return { ok: false, error: "Wrong code. Demo invite is BEACON-HR" };
+          }
+          // Default join as Chad when using generic sport signup
+          return get().joinHrDerby("chad", get().profile.displayName);
+        }
         const league = get().leagues[sport];
         if (code && code.trim().toUpperCase() !== league.code) {
           return { ok: false, error: `Wrong code. Demo invite is ${league.code}` };
         }
         const rebuilt = createLeague(sport, true);
         const display = get().profile.displayName;
-        const teams = rebuilt.teams.map((t) => {
-          if (!t.isUser) return t;
-          const name =
-            sport === "mlb" && /john/i.test(display)
-              ? "John's Diamond Crew"
-              : t.name;
-          return { ...t, ownerName: display, name };
-        });
+        const teams = rebuilt.teams.map((t) =>
+          t.isUser ? { ...t, ownerName: display } : t,
+        );
         set((s) => ({
           leagues: {
             ...s.leagues,
@@ -316,20 +338,13 @@ export const useFantasyStore = create<FantasyStore>()(
               teams,
               joined: true,
               userTeamId: teams.find((t) => t.isUser)?.id ?? null,
-              commissionerNote:
-                sport === "mlb"
-                  ? `MLB Beacon League is live for testing — welcome ${display}! Try Live scores, Coach, and Chat.`
-                  : rebuilt.commissionerNote,
               activity: [
                 {
                   id: `act-join-${Date.now()}`,
                   sport,
                   kind: "system" as const,
                   title: `${display} joined the league`,
-                  body:
-                    sport === "mlb"
-                      ? "Buddy test mode — open Live scores and set your lineup."
-                      : "Welcome to the Beacon League.",
+                  body: "Welcome to the Beacon League.",
                   at: new Date().toISOString(),
                   href: `/sport/${sport}/scoreboard`,
                 },
@@ -355,12 +370,86 @@ export const useFantasyStore = create<FantasyStore>()(
         return { ok: true };
       },
 
-      joinMlbAsGuest: (displayName) => {
-        const name = (displayName ?? "John").trim() || "John";
+      joinHrDerby: (side, displayName) => {
+        const name =
+          (displayName?.trim() || (side === "chad" ? "Chad" : "John")) ||
+          (side === "chad" ? "Chad" : "John");
         set((s) => ({
           profile: { ...s.profile, displayName: name, guest: true },
+          hrDerby: joinHrDerby(s.hrDerby as HrDerbyState, side, name),
+          lastSport: "mlb",
+          leagues: {
+            ...s.leagues,
+            mlb: {
+              ...s.leagues.mlb,
+              joined: true,
+              name: "LBC Beacon Home Run League",
+              code: "BEACON-HR",
+              commissionerNote: `💥 Home Run League — Chad vs John. Pick 3 hitters each week. Most HRs wins. Welcome ${name}!`,
+            },
+          },
+          notifications: [
+            {
+              id: `n-hr-${Date.now()}`,
+              sport: "mlb",
+              title: `You're in as ${name}`,
+              body: "Pick 3 hitters for this week who will go yard.",
+              at: new Date().toISOString(),
+              read: false,
+              href: "/sport/mlb/picks",
+            },
+            ...s.notifications,
+          ],
         }));
-        return get().joinLeague("mlb", "BEACON-MLB");
+        return { ok: true };
+      },
+
+      joinMlbAsGuest: (displayName) => {
+        const name = (displayName ?? "John").trim() || "John";
+        const side: HrSideId = /chad/i.test(name) ? "chad" : "john";
+        return get().joinHrDerby(side, name);
+      },
+
+      setHrActiveSide: (side) => {
+        set((s) => ({
+          hrDerby: { ...s.hrDerby, activeSide: side },
+          profile: {
+            ...s.profile,
+            displayName: s.hrDerby.sides[side].displayName,
+          },
+        }));
+      },
+
+      toggleHrPick: (playerId) => {
+        const hr = get().hrDerby as HrDerbyState;
+        if (!hr.joined) return { ok: false, error: "Join as Chad or John first" };
+        const week = hr.currentWeek;
+        if (hr.resultsByWeek[week]?.locked) {
+          return { ok: false, error: "This week is locked" };
+        }
+        const next = toggleHitterPick(hr, hr.activeSide, week, playerId);
+        set({ hrDerby: next });
+        return { ok: true };
+      },
+
+      lockHrWeek: () => {
+        const hr = get().hrDerby as HrDerbyState;
+        const week = hr.currentWeek;
+        if (!hr.sides.chad.picksByWeek[week]?.length || hr.sides.chad.picksByWeek[week]!.length < 3) {
+          return { ok: false, error: "Chad still needs 3 picks" };
+        }
+        if (!hr.sides.john.picksByWeek[week]?.length || hr.sides.john.picksByWeek[week]!.length < 3) {
+          return { ok: false, error: "John still needs 3 picks" };
+        }
+        if (hr.resultsByWeek[week]?.locked) {
+          return { ok: false, error: "Already locked" };
+        }
+        set({ hrDerby: lockAndScoreWeek(hr, week) });
+        return { ok: true };
+      },
+
+      advanceHrWeek: () => {
+        set((s) => ({ hrDerby: advanceHrWeek(s.hrDerby as HrDerbyState) }));
       },
 
       leaveLeague: (sport) => {
@@ -369,6 +458,7 @@ export const useFantasyStore = create<FantasyStore>()(
             ...s.leagues,
             [sport]: createLeague(sport, false),
           },
+          ...(sport === "mlb" ? { hrDerby: createHrDerby() } : {}),
         }));
       },
 

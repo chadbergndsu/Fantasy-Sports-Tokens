@@ -950,10 +950,10 @@ const LEAGUE_META: Record<
     totalWeeks: 14,
   },
   mlb: {
-    name: "LBC Beacon MLB",
-    code: "BEACON-MLB",
-    currentWeek: 12,
-    totalWeeks: 24,
+    name: "LBC Beacon Home Run League",
+    code: "BEACON-HR",
+    currentWeek: 1,
+    totalWeeks: 12,
   },
 };
 

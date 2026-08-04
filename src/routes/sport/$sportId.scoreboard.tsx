@@ -1,5 +1,5 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeagueNav } from "@/components/fantasy/league-nav";
@@ -10,6 +10,7 @@ import { useFantasyStore } from "@/lib/fantasy/store";
 import { isSportId, SPORTS } from "@/lib/fantasy/sports";
 import { computeStandings, weekMatchups } from "@/lib/fantasy/logic";
 import { enrichMatchup } from "@/lib/fantasy/live";
+import { hrHitterPool, weekPicks, weekStatus } from "@/lib/fantasy/hr-derby";
 
 export const Route = createFileRoute("/sport/$sportId/scoreboard")({
   beforeLoad: ({ params }) => {
@@ -18,9 +19,113 @@ export const Route = createFileRoute("/sport/$sportId/scoreboard")({
   component: ScoreboardPage,
 });
 
-function ScoreboardPage() {
-  const { sportId } = Route.useParams();
-  const sport = isSportId(sportId) ? sportId : "nfl";
+function HrScoreboard() {
+  const hr = useFantasyStore((s) => s.hrDerby);
+  const lockHrWeek = useFantasyStore((s) => s.lockHrWeek);
+  const advanceHrWeek = useFantasyStore((s) => s.advanceHrWeek);
+  const path = "/sport/mlb/scoreboard";
+  const week = hr.currentWeek;
+  const status = weekStatus(hr, week);
+  const pool = useMemo(() => new Map(hrHitterPool().map((p) => [p.id, p])), []);
+
+  const renderSide = (id: "chad" | "john") => {
+    const side = hr.sides[id];
+    const picks = weekPicks(side, week);
+    const total = status.result
+      ? id === "chad"
+        ? status.result.chadTotal
+        : status.result.johnTotal
+      : null;
+    return (
+      <div className="rounded-3xl comic-border comic-shadow bg-white p-4">
+        <p className="text-[10px] font-bold uppercase text-ink-muted">{side.displayName}</p>
+        <p className="font-display text-3xl font-bold">
+          {total === null ? "—" : total}{" "}
+          <span className="text-base font-bold text-ink-muted">HR</span>
+        </p>
+        <ul className="mt-2 space-y-1">
+          {picks.length === 0 && (
+            <li className="text-xs font-semibold text-ink-muted">No picks yet</li>
+          )}
+          {picks.map((pid) => {
+            const p = pool.get(pid);
+            const hrs = status.result?.playerHrs[pid];
+            return (
+              <li key={pid} className="flex justify-between text-sm font-bold">
+                <span>
+                  {p?.name ?? pid}{" "}
+                  <span className="text-xs font-semibold text-ink-muted">
+                    {p?.team}
+                  </span>
+                </span>
+                <span>{typeof hrs === "number" ? `${hrs}` : "·"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  };
+
+  return (
+    <AppShell
+      title="HR board"
+      subtitle={`Week ${week} · Chad vs John · bombs only`}
+    >
+      <LeagueNav sport="mlb" path={path} />
+
+      <div className="mb-4 rounded-3xl comic-border comic-shadow bg-gradient-to-r from-coral-soft to-amber-100 p-3">
+        <p className="font-display text-sm font-bold">Season</p>
+        <p className="text-sm font-bold">
+          {hr.sides.chad.displayName} {hr.season.chadWins}W · {hr.season.chadHrs} HR total
+          {"  ·  "}
+          {hr.sides.john.displayName} {hr.season.johnWins}W · {hr.season.johnHrs} HR total
+          {hr.season.ties ? ` · ${hr.season.ties} ties` : ""}
+        </p>
+      </div>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        {renderSide("chad")}
+        {renderSide("john")}
+      </div>
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        {!status.locked && (
+          <Button
+            type="button"
+            onClick={() => {
+              const r = lockHrWeek();
+              if (!r.ok) toast.error(r.error ?? "Both need 3 picks");
+              else toast.success("Scored!");
+            }}
+          >
+            Lock & score week
+          </Button>
+        )}
+        {status.locked && (
+          <Button
+            type="button"
+            onClick={() => {
+              advanceHrWeek();
+              toast.success("Advanced to next week");
+            }}
+          >
+            Next week
+          </Button>
+        )}
+        <Button asChild variant="secondary">
+          <Link to="/sport/$sportId/picks" params={{ sportId: "mlb" }}>
+            Edit picks
+          </Link>
+        </Button>
+      </div>
+
+      <MlbSlateCard />
+    </AppShell>
+  );
+}
+
+function ClassicScoreboard({ sport }: { sport: "nfl" | "cfb" }) {
   const league = useFantasyStore((s) => s.leagues[sport]);
   const tick = useFantasyStore((s) => s.tickLiveScoreboard);
   const path = `/sport/${sport}/scoreboard`;
@@ -34,8 +139,6 @@ function ScoreboardPage() {
     }, 15000);
     return () => window.clearInterval(id);
   }, [sport, tick]);
-
-  if (!isSportId(sportId)) return null;
 
   return (
     <AppShell
@@ -61,12 +164,6 @@ function ScoreboardPage() {
           Refresh live
         </Button>
       </div>
-
-      {sport === "mlb" && (
-        <div className="mb-4">
-          <MlbSlateCard />
-        </div>
-      )}
 
       <div className="space-y-3">
         {matchups.map((m) => {
@@ -97,4 +194,11 @@ function ScoreboardPage() {
       </div>
     </AppShell>
   );
+}
+
+function ScoreboardPage() {
+  const { sportId } = Route.useParams();
+  if (!isSportId(sportId)) return null;
+  if (sportId === "mlb") return <HrScoreboard />;
+  return <ClassicScoreboard sport={sportId} />;
 }

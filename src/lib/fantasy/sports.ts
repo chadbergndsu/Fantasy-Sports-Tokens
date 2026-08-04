@@ -23,25 +23,25 @@ export const SPORTS: Record<SportId, SportMeta> = {
   },
   mlb: {
     id: "mlb",
-    name: "MLB Baseball",
-    shortName: "MLB",
-    emoji: "⚾",
-    tagline: "Beacon diamond — live now for buddy testing",
-    seasonLabel: "MLB weekly periods",
-    scoringLabel: "H2H points · pitchers + hitters · invite BEACON-MLB",
+    name: "Home Run League",
+    shortName: "HR League",
+    emoji: "💥",
+    tagline: "Chad vs John — pick 3 mashers each week",
+    seasonLabel: "Weekly HR windows",
+    scoringLabel: "Pick 3 hitters · score = home runs that week",
     accent: "cream",
   },
 };
 
-/** MLB first — current focus for friend testing */
+/** MLB / HR League first — buddy testing focus */
 export const SPORT_ORDER: SportId[] = ["mlb", "nfl", "cfb"];
 
-/** Guest tester invite for MLB buddy demos */
+/** Guest tester invite for Chad vs John HR derby */
 export const MLB_TEST = {
-  code: "BEACON-MLB",
+  code: "BEACON-HR",
   defaultGuestName: "John",
-  teamName: "John's Diamond Crew",
-  blurb: "Same Wi‑Fi or localhost — join MLB in one tap, no account required.",
+  teamName: "John's Bombers",
+  blurb: "Pick 3 players each week who will go yard. Most HRs wins the week.",
 } as const;
 
 export function isSportId(v: string): v is SportId {

@@ -13,22 +13,119 @@ import { enrichMatchup } from "@/lib/fantasy/live";
 import { insightForTeam } from "@/lib/fantasy/insights";
 import { LiveMatchupCard } from "@/components/fantasy/live-matchup-card";
 import { RANK_META } from "@/lib/fantasy/rank-icons";
+import { weekPicks, weekStatus } from "@/lib/fantasy/hr-derby";
 
 export const Route = createFileRoute("/sport/$sportId/")({
   component: SportHomePage,
 });
 
-function SportHomePage() {
-  const { sportId } = Route.useParams();
-  const sport: SportId = isSportId(sportId) ? sportId : "nfl";
+function HrHome() {
+  const hr = useFantasyStore((s) => s.hrDerby);
+  const path = "/sport/mlb";
+  const week = hr.currentWeek;
+  const status = weekStatus(hr, week);
+
+  if (!hr.joined) {
+    return (
+      <AppShell title="Home Run League" subtitle="Chad vs John · pick 3 · most HRs">
+        <div className="rounded-3xl comic-border comic-shadow bg-cream p-5 text-center">
+          <p className="text-5xl" aria-hidden>
+            💥
+          </p>
+          <h2 className="mt-2 font-display text-2xl font-bold">Join the derby</h2>
+          <p className="mt-1 text-sm font-semibold text-ink-muted">
+            Each week you and John pick three hitters. Whoever&apos;s guys mash more bombs wins.
+          </p>
+          <Button asChild className="mt-4 w-full">
+            <Link to="/play/mlb">I&apos;m Chad or John</Link>
+          </Button>
+        </div>
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell
+      title="Home Run League"
+      subtitle={`Week ${week} of ${hr.totalWeeks} · ${hr.sides[hr.activeSide].displayName}'s turn`}
+    >
+      <LeagueNav sport="mlb" path={path} />
+
+      <div className="mb-4 rounded-3xl comic-border comic-shadow bg-gradient-to-r from-amber-100 to-sky/30 p-4">
+        <p className="text-[10px] font-bold uppercase text-ink-muted">Season series</p>
+        <p className="font-display text-2xl font-bold">
+          {hr.sides.chad.displayName} {hr.season.chadWins} — {hr.season.johnWins}{" "}
+          {hr.sides.john.displayName}
+        </p>
+        <p className="text-sm font-bold text-ink-muted">
+          Total HRs: {hr.sides.chad.displayName} {hr.season.chadHrs} ·{" "}
+          {hr.sides.john.displayName} {hr.season.johnHrs}
+          {hr.season.ties ? ` · ${hr.season.ties} ties` : ""}
+        </p>
+      </div>
+
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        {(["chad", "john"] as const).map((id) => {
+          const n = weekPicks(hr.sides[id], week).length;
+          return (
+            <div key={id} className="rounded-2xl comic-border bg-white px-3 py-2">
+              <p className="text-xs font-bold text-ink-muted">{hr.sides[id].displayName}</p>
+              <p className="font-display text-lg font-bold">
+                {n}/3 picks
+                {status.locked ? " · locked" : ""}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      {status.locked && status.result && (
+        <div className="mb-4 rounded-3xl comic-border bg-ink px-4 py-3 text-cream">
+          <p className="text-[10px] font-bold uppercase opacity-80">Week {week} result</p>
+          <p className="font-display text-xl font-bold">
+            {status.result.chadTotal} — {status.result.johnTotal}
+          </p>
+          <p className="text-sm font-semibold opacity-90">
+            {status.result.chadTotal === status.result.johnTotal
+              ? "Tie — both bombed equal"
+              : status.result.chadTotal > status.result.johnTotal
+                ? `${hr.sides.chad.displayName} takes the week`
+                : `${hr.sides.john.displayName} takes the week`}
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button asChild>
+          <Link to="/sport/$sportId/picks" params={{ sportId: "mlb" }}>
+            Pick 3 hitters
+          </Link>
+        </Button>
+        <Button asChild variant="secondary">
+          <Link to="/sport/$sportId/scoreboard" params={{ sportId: "mlb" }}>
+            HR board
+          </Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/play/mlb">Switch Chad / John</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/sport/$sportId/fellowship" params={{ sportId: "mlb" }}>
+            Fellowship chat
+          </Link>
+        </Button>
+      </div>
+    </AppShell>
+  );
+}
+
+function ClassicSportHome({ sport }: { sport: "nfl" | "cfb" }) {
   const meta = SPORTS[sport];
   const league = useFantasyStore((s) => s.leagues[sport]);
   const joinLeague = useFantasyStore((s) => s.joinLeague);
   const setLastSport = useFantasyStore((s) => s.setLastSport);
   const [code, setCode] = useState(league.code);
   const path = `/sport/${sport}`;
-
-  if (!isSportId(sportId)) return null;
 
   if (!league.joined) {
     return (
@@ -82,8 +179,7 @@ function SportHomePage() {
   const matchups = weekMatchups(league, league.currentWeek);
 
   const myMatchup = matchups.find(
-    (m) =>
-      m.home.teamId === userTeam?.id || m.away.teamId === userTeam?.id,
+    (m) => m.home.teamId === userTeam?.id || m.away.teamId === userTeam?.id,
   );
 
   return (
@@ -95,9 +191,7 @@ function SportHomePage() {
 
       {league.commissionerNote && (
         <div className="mb-4 rounded-3xl comic-border comic-shadow bg-amber-50 p-3">
-          <p className="text-[10px] font-bold uppercase text-ink-muted">
-            Commissioner
-          </p>
+          <p className="text-[10px] font-bold uppercase text-ink-muted">Commissioner</p>
           <p className="text-sm font-bold">{league.commissionerNote}</p>
         </div>
       )}
@@ -119,32 +213,17 @@ function SportHomePage() {
               {userRow.inPlayoffs ? " · Cup pace" : " · hunting cut"}
             </p>
             <p className="mt-1 text-sm font-bold">
-              {RANK_META[userRow.rankTier].emoji} {RANK_META[userRow.rankTier].label}{" "}
-              · {userTeam.beaconTokens} tokens
+              {RANK_META[userRow.rankTier].emoji} {RANK_META[userRow.rankTier].label} ·{" "}
+              {userTeam.beaconTokens} tokens
               {league.lineupsLocked ? " · LOCKED" : ""}
             </p>
             {userInsight && (
               <p className="mt-1 text-xs font-semibold text-ink-muted">
-                Elo {userInsight.elo} · {userInsight.luckLabel} ({userInsight.luckWins >= 0 ? "+" : ""}
-                {userInsight.luckWins} vs expected) · SOS #{userInsight.sosRank}
+                Elo {userInsight.elo} · {userInsight.luckLabel}
               </p>
             )}
           </div>
         </div>
-      )}
-
-      {userInsight && (
-        <Link
-          to="/sport/$sportId/insights"
-          params={{ sportId: sport }}
-          className="mb-4 block rounded-3xl comic-border comic-shadow bg-sky/20 p-3 transition hover:bg-sky/30"
-        >
-          <p className="text-[10px] font-bold uppercase text-ink-muted">League IQ</p>
-          <p className="text-sm font-bold">{userInsight.blurb}</p>
-          <p className="mt-1 text-xs font-semibold text-coral underline">
-            Luck · schedule · Elo · all-play →
-          </p>
-        </Link>
       )}
 
       {myMatchup && userTeam && (
@@ -186,44 +265,15 @@ function SportHomePage() {
         </section>
       )}
 
-      <section className="mb-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold">League pulse</h2>
-          <Link
-            to="/sport/$sportId/activity"
-            params={{ sportId: sport }}
-            className="text-xs font-bold text-coral underline"
-          >
-            See all
-          </Link>
-        </div>
-        <ul className="space-y-2">
-          {league.activity.slice(0, 3).map((a) => (
-            <li
-              key={a.id}
-              className="rounded-2xl comic-border bg-white px-3 py-2 text-xs font-bold"
-            >
-              {a.title}
-              <span className="block font-semibold text-ink-muted">{a.body}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {(
           [
             ["/sport/$sportId/scoreboard", "Live scores", "default"],
             ["/sport/$sportId/insights", "League IQ", "sky"],
             ["/sport/$sportId/coach", "Start/Sit", "sky"],
-            ["/sport/$sportId/research", "Research", "secondary"],
-            ["/sport/$sportId/standings", "Standings", "outline"],
             ["/sport/$sportId/roster", "Lineup", "outline"],
-            ["/sport/$sportId/awards", "Awards", "outline"],
+            ["/sport/$sportId/standings", "Standings", "outline"],
             ["/sport/$sportId/fellowship", "Chat", "secondary"],
-            ["/sport/$sportId/draft", "Draft", "outline"],
-            ["/sport/$sportId/free-agents", "Tokens", "outline"],
-            ["/sport/$sportId/commissioner", "Commish", "outline"],
           ] as const
         ).map(([to, label, variant]) => (
           <Button key={to} asChild size="sm" variant={variant as "default"}>
@@ -233,10 +283,13 @@ function SportHomePage() {
           </Button>
         ))}
       </div>
-
-      <p className="mt-4 text-center text-[11px] font-bold text-ink-muted">
-        Built for fellowship · clearer than Yahoo clutter · never a money league
-      </p>
     </AppShell>
   );
+}
+
+function SportHomePage() {
+  const { sportId } = Route.useParams();
+  if (!isSportId(sportId)) return null;
+  if (sportId === "mlb") return <HrHome />;
+  return <ClassicSportHome sport={sportId} />;
 }

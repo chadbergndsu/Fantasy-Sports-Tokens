@@ -75,23 +75,16 @@ Ideas Yahoo/ESPN ignore — ported as **portable TypeScript** we own:
 
 Intentionally **not** bolted to Sleeper/Yahoo OAuth as the core — own the league data model; optional live sports feeds only enrich.
 
-## Buddy test — MLB for John
+## Buddy test — Home Run League (Chad vs John)
 
-**Public (share this):**  
-https://lighthouse-fantasy.vercel.app/play/mlb
+**Public:** https://lighthouse-fantasy.vercel.app/play/mlb
 
-```bash
-npm run dev
-# Local:  http://localhost:8080/play/mlb
-# LAN:    http://<your-ip>:8080/play/mlb
-```
+1. Tap **I'm Chad** or **I'm John**  
+2. **Pick 3 hitters** for the week  
+3. When both have 3 → **Lock & score week**  
+4. Most home runs wins · season tracks week wins + total HRs  
 
-1. Open `/play/mlb`  
-2. Tap **I'm John — join MLB now** (code `BEACON-MLB` is automatic)  
-3. Lands on **Live scores**
-
-Full handoff notes: **FOR-JOHN.md**  
-Deployed on Vercel (`framework: tanstack-start`). Production alias: `https://lighthouse-fantasy.vercel.app`
+Code: `BEACON-HR` · Notes: **FOR-JOHN.md**
 
 ## Setup
 

@@ -26,7 +26,7 @@ describe("simPlayerPoints", () => {
 });
 
 describe("createLeague + standings", () => {
-  for (const sport of ["nfl", "cfb", "mlb"] as const) {
+  for (const sport of ["nfl", "cfb"] as const) {
     it(`seeds ${sport} with 10 teams and standings`, () => {
       const league = createLeague(sport, true);
       assert.equal(league.teams.length, 10);
@@ -40,7 +40,6 @@ describe("createLeague + standings", () => {
       assert.equal(standings[0]!.inPlayoffs, true);
       assert.equal(standings[5]!.inPlayoffs, true);
       assert.equal(standings[6]!.inPlayoffs, false);
-      // completed weeks should have some wins distributed
       const totalWins = league.teams.reduce((s, t) => s + t.wins, 0);
       assert.ok(totalWins > 0);
       assert.ok(league.chat.length >= 1);
@@ -49,6 +48,13 @@ describe("createLeague + standings", () => {
       assert.equal(league.playoffSpots, 6);
     });
   }
+
+  it("seeds mlb shell (HR league uses hrDerby, week 1)", () => {
+    const league = createLeague("mlb", true);
+    assert.equal(league.teams.length, 10);
+    assert.equal(league.code, "BEACON-HR");
+    assert.equal(league.currentWeek, 1);
+  });
 });
 
 describe("isSportId", () => {
