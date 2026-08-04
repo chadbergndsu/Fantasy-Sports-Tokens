@@ -34,6 +34,7 @@ import {
   type HrSideId,
   type HrDerbyState,
 } from "./hr-derby";
+import { lockWeekWithLiveData, refreshWeekLiveData } from "./hr-live";
 import type {
   ActivityItem,
   AppNotification,
@@ -59,7 +60,12 @@ interface FantasyActions {
   joinMlbAsGuest: (displayName?: string) => { ok: boolean; error?: string };
   setHrActiveSide: (side: HrSideId) => void;
   toggleHrPick: (playerId: string) => { ok: boolean; error?: string };
+  /** Offline sim lock (fallback). Prefer lockHrWeekLive. */
   lockHrWeek: () => { ok: boolean; error?: string };
+  /** Lock + score from real MLB game logs / IL / schedule */
+  lockHrWeekLive: () => Promise<{ ok: boolean; error?: string; source?: string }>;
+  /** Refresh live HR totals for current week (even after lock) */
+  refreshHrLive: () => Promise<{ ok: boolean; error?: string; source?: string }>;
   advanceHrWeek: () => void;
   leaveLeague: (sport: SportId) => void;
   resetDemo: () => void;
@@ -446,6 +452,46 @@ export const useFantasyStore = create<FantasyStore>()(
         }
         set({ hrDerby: lockAndScoreWeek(hr, week) });
         return { ok: true };
+      },
+
+      lockHrWeekLive: async () => {
+        const hr = get().hrDerby as HrDerbyState;
+        const week = hr.currentWeek;
+        try {
+          const res = await lockWeekWithLiveData(hr, week);
+          if ("error" in res) return { ok: false, error: res.error };
+          set({ hrDerby: res.state });
+          return { ok: true, source: res.bundle.source };
+        } catch (e) {
+          // Network fail → offline sim
+          const fallback = get().lockHrWeek();
+          if (!fallback.ok) {
+            return {
+              ok: false,
+              error:
+                e instanceof Error
+                  ? e.message
+                  : "Live score failed and sim fallback failed",
+            };
+          }
+          return { ok: true, source: "sim" };
+        }
+      },
+
+      refreshHrLive: async () => {
+        const hr = get().hrDerby as HrDerbyState;
+        const week = hr.currentWeek;
+        try {
+          const res = await refreshWeekLiveData(hr, week);
+          if ("error" in res) return { ok: false, error: res.error };
+          set({ hrDerby: res.state });
+          return { ok: true, source: res.bundle.source };
+        } catch (e) {
+          return {
+            ok: false,
+            error: e instanceof Error ? e.message : "Refresh failed",
+          };
+        }
       },
 
       advanceHrWeek: () => {

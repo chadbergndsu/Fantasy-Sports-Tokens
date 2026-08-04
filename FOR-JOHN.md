@@ -15,9 +15,12 @@ No account. No money. Pick **3 hitters** each week — most home runs wins.
 ## Rules (simple)
 
 - Each manager: **exactly 3 hitters** per week  
-- Score = home runs those three hit that week (demo sim; real MLB slate still shows on the board)  
+- Score = **real home runs** from the MLB Stats API over the last **7 days ending yesterday**  
+- **Injuries**: IL players are flagged (you can still pick them — usually 0 HR)  
+- **Schedule**: games played + team off days shown on picks/board  
 - Same player can appear on both sides — you each get credit  
 - Season: week wins + total HRs  
+- Offline fallback: if MLB API is down, we fall back to a demo sim (labeled)
 
 ## Codes
 

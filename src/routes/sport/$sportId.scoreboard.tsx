@@ -21,20 +21,22 @@ export const Route = createFileRoute("/sport/$sportId/scoreboard")({
 
 function HrScoreboard() {
   const hr = useFantasyStore((s) => s.hrDerby);
-  const lockHrWeek = useFantasyStore((s) => s.lockHrWeek);
+  const lockHrWeekLive = useFantasyStore((s) => s.lockHrWeekLive);
+  const refreshHrLive = useFantasyStore((s) => s.refreshHrLive);
   const advanceHrWeek = useFantasyStore((s) => s.advanceHrWeek);
   const path = "/sport/mlb/scoreboard";
   const week = hr.currentWeek;
   const status = weekStatus(hr, week);
   const pool = useMemo(() => new Map(hrHitterPool().map((p) => [p.id, p])), []);
+  const result = status.result;
 
   const renderSide = (id: "chad" | "john") => {
     const side = hr.sides[id];
     const picks = weekPicks(side, week);
-    const total = status.result
+    const total = result
       ? id === "chad"
-        ? status.result.chadTotal
-        : status.result.johnTotal
+        ? result.chadTotal
+        : result.johnTotal
       : null;
     return (
       <div className="rounded-3xl comic-border comic-shadow bg-white p-4">
@@ -49,16 +51,28 @@ function HrScoreboard() {
           )}
           {picks.map((pid) => {
             const p = pool.get(pid);
-            const hrs = status.result?.playerHrs[pid];
+            const hrs = result?.playerHrs[pid];
+            const d = result?.details?.[pid];
             return (
-              <li key={pid} className="flex justify-between text-sm font-bold">
-                <span>
-                  {p?.name ?? pid}{" "}
-                  <span className="text-xs font-semibold text-ink-muted">
-                    {p?.team}
+              <li key={pid} className="text-sm font-bold">
+                <div className="flex justify-between gap-2">
+                  <span>
+                    {p?.name ?? pid}{" "}
+                    <span className="text-xs font-semibold text-ink-muted">
+                      {p?.team}
+                      {d?.injuryCode === "il" ? " · IL" : ""}
+                    </span>
                   </span>
-                </span>
-                <span>{typeof hrs === "number" ? `${hrs}` : "·"}</span>
+                  <span>{typeof hrs === "number" ? `${hrs}` : "·"}</span>
+                </div>
+                {d && (
+                  <p className="text-[10px] font-semibold text-ink-muted">
+                    {d.games}G in window
+                    {d.playedYesterday ? ` · yday ${d.hrsYesterday} HR` : ""}
+                    {d.teamGamesInWindow === 0 ? " · team off" : ""}
+                    {d.note ? ` · ${d.note}` : ""}
+                  </p>
+                )}
               </li>
             );
           })}
@@ -70,7 +84,7 @@ function HrScoreboard() {
   return (
     <AppShell
       title="HR board"
-      subtitle={`Week ${week} · Chad vs John · bombs only`}
+      subtitle={`Week ${week} · live MLB HRs · IL + schedule`}
     >
       <LeagueNav sport="mlb" path={path} />
 
@@ -82,6 +96,12 @@ function HrScoreboard() {
           {hr.sides.john.displayName} {hr.season.johnWins}W · {hr.season.johnHrs} HR total
           {hr.season.ties ? ` · ${hr.season.ties} ties` : ""}
         </p>
+        {result?.window && (
+          <p className="mt-1 text-xs font-semibold text-ink-muted">
+            Window {result.window.start} → {result.window.end} · source{" "}
+            {result.source ?? "—"}
+          </p>
+        )}
       </div>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
@@ -93,25 +113,38 @@ function HrScoreboard() {
         {!status.locked && (
           <Button
             type="button"
-            onClick={() => {
-              const r = lockHrWeek();
+            onClick={async () => {
+              const r = await lockHrWeekLive();
               if (!r.ok) toast.error(r.error ?? "Both need 3 picks");
-              else toast.success("Scored!");
+              else toast.success(`Scored from MLB (${r.source})`);
             }}
           >
-            Lock & score week
+            Lock & score (live)
           </Button>
         )}
         {status.locked && (
-          <Button
-            type="button"
-            onClick={() => {
-              advanceHrWeek();
-              toast.success("Advanced to next week");
-            }}
-          >
-            Next week
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => {
+                const r = await refreshHrLive();
+                if (!r.ok) toast.error(r.error);
+                else toast.success(`Refreshed (${r.source})`);
+              }}
+            >
+              Refresh live HRs
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                advanceHrWeek();
+                toast.success("Advanced to next week");
+              }}
+            >
+              Next week
+            </Button>
+          </>
         )}
         <Button asChild variant="secondary">
           <Link to="/sport/$sportId/picks" params={{ sportId: "mlb" }}>

@@ -27,6 +27,25 @@ export interface HrWeekResult {
   johnTotal: number;
   complete: boolean;
   locked: boolean;
+  /** live = Stats API game logs; sim = offline fallback */
+  source?: "live" | "mixed" | "sim";
+  window?: { start: string; end: string; yesterday: string };
+  details?: Record<
+    string,
+    {
+      seedId: string;
+      hrs: number;
+      games: number;
+      injuryCode: string;
+      injuryLabel: string;
+      hrsYesterday: number;
+      playedYesterday: boolean;
+      teamGamesInWindow: number;
+      source: "live" | "sim" | "unmapped" | "error";
+      note?: string;
+    }
+  >;
+  fetchedAt?: string;
 }
 
 export interface HrDerbyState {

@@ -268,43 +268,13 @@ export interface AppProfile {
   guest: boolean;
 }
 
-/** Imported loosely to avoid circular types — concrete shape in hr-derby.ts */
-export interface HrDerbyStateRef {
-  activeSide: "chad" | "john";
-  currentWeek: number;
-  totalWeeks: number;
-  picksPerWeek: number;
-  joined: boolean;
-  sides: Record<
-    "chad" | "john",
-    { id: "chad" | "john"; displayName: string; picksByWeek: Record<number, string[]> }
-  >;
-  resultsByWeek: Record<
-    number,
-    {
-      week: number;
-      playerHrs: Record<string, number>;
-      chadTotal: number;
-      johnTotal: number;
-      complete: boolean;
-      locked: boolean;
-    }
-  >;
-  season: {
-    chadWins: number;
-    johnWins: number;
-    ties: number;
-    chadHrs: number;
-    johnHrs: number;
-  };
-}
-
 export interface FantasyState {
   version: number;
   profile: AppProfile;
   leagues: Record<SportId, League>;
-  /** Chad vs John weekly HR picks (MLB mode) */
-  hrDerby: HrDerbyStateRef;
+  /** Chad vs John weekly HR picks (MLB mode) — shape in hr-derby.ts */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  hrDerby: any;
   /** Which sport hub card was last opened */
   lastSport: SportId | null;
   notifications: AppNotification[];

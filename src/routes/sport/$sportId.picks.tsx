@@ -1,5 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeagueNav } from "@/components/fantasy/league-nav";
@@ -12,13 +12,21 @@ import {
   weekPicks,
   weekStatus,
 } from "@/lib/fantasy/hr-derby";
+import {
+  fetchHittersLiveIntel,
+  scoringWindowEndingYesterday,
+  type MlbPlayerLiveIntel,
+} from "@/lib/fantasy/mlb-live";
 import { cn, formatPoints } from "@/lib/utils";
 
 export const Route = createFileRoute("/sport/$sportId/picks")({
   beforeLoad: ({ params }) => {
     if (!isSportId(params.sportId)) throw redirect({ to: "/" });
     if (params.sportId !== "mlb") {
-      throw redirect({ to: "/sport/$sportId", params: { sportId: params.sportId } });
+      throw redirect({
+        to: "/sport/$sportId",
+        params: { sportId: params.sportId },
+      });
     }
   },
   component: HrPicksPage,
@@ -31,9 +39,14 @@ function HrPicksPage() {
   const hr = useFantasyStore((s) => s.hrDerby);
   const toggleHrPick = useFantasyStore((s) => s.toggleHrPick);
   const setHrActiveSide = useFantasyStore((s) => s.setHrActiveSide);
-  const lockHrWeek = useFantasyStore((s) => s.lockHrWeek);
+  const lockHrWeekLive = useFantasyStore((s) => s.lockHrWeekLive);
+  const refreshHrLive = useFantasyStore((s) => s.refreshHrLive);
   const advanceHrWeek = useFantasyStore((s) => s.advanceHrWeek);
   const [query, setQuery] = useState("");
+  const [intel, setIntel] = useState<Record<string, MlbPlayerLiveIntel>>({});
+  const [loadingIntel, setLoadingIntel] = useState(false);
+  const [locking, setLocking] = useState(false);
+  const window = useMemo(() => scoringWindowEndingYesterday(), []);
 
   const week = hr.currentWeek;
   const side = hr.activeSide;
@@ -41,16 +54,58 @@ function HrPicksPage() {
   const status = weekStatus(hr, week);
   const pool = useMemo(() => hrHitterPool(), []);
 
+  const loadIntel = useCallback(async () => {
+    setLoadingIntel(true);
+    try {
+      // Top of board + current picks (fast enough with concurrency)
+      const picks = [
+        ...weekPicks(hr.sides.chad, week),
+        ...weekPicks(hr.sides.john, week),
+      ];
+      const top = pool.slice(0, 40).map((p) => p.id);
+      const ids = [...new Set([...picks, ...top])];
+      const players = ids
+        .map((id) => pool.find((p) => p.id === id))
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+        .map((p) => ({ id: p.id, team: p.team }));
+      const data = await fetchHittersLiveIntel(players, window);
+      setIntel((prev) => ({ ...prev, ...data }));
+    } catch {
+      toast.message("Live MLB intel unavailable — picks still work offline");
+    } finally {
+      setLoadingIntel(false);
+    }
+  }, [hr.sides.chad, hr.sides.john, pool, week, window]);
+
+  useEffect(() => {
+    if (hr.joined) void loadIntel();
+  }, [hr.joined, loadIntel]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return pool;
-    return pool.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.team.toLowerCase().includes(q) ||
-        p.position.toLowerCase().includes(q),
-    );
-  }, [pool, query]);
+    let list = pool;
+    if (q) {
+      list = pool.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.team.toLowerCase().includes(q) ||
+          p.position.toLowerCase().includes(q),
+      );
+    }
+    // Sort: active with games, then projection; IL last
+    return [...list].sort((a, b) => {
+      const ia = intel[a.id];
+      const ib = intel[b.id];
+      const score = (i?: MlbPlayerLiveIntel) => {
+        if (!i) return 0;
+        if (i.injuryCode === "il") return -100;
+        return i.hrsInWindow * 10 + i.gamesInWindow + (i.playedYesterday ? 3 : 0);
+      };
+      const d = score(ib) - score(ia);
+      if (d !== 0) return d;
+      return b.projection - a.projection;
+    });
+  }, [pool, query, intel]);
 
   if (!hr.joined) {
     return (
@@ -70,13 +125,20 @@ function HrPicksPage() {
   const oppId = side === "chad" ? "john" : "chad";
   const opp = hr.sides[oppId];
   const oppPicks = weekPicks(opp, week);
+  const result = status.result;
 
   return (
     <AppShell
       title="Pick 3 hitters"
-      subtitle={`${meta.emoji} Week ${week} · most home runs wins`}
+      subtitle={`${meta.emoji} Week ${week} · real HRs · IL + schedule aware`}
     >
       <LeagueNav sport={sport} path={path} />
+
+      <div className="mb-3 rounded-2xl comic-border bg-sky/15 px-3 py-2 text-xs font-semibold text-ink-muted">
+        Scoring window: <strong>{window.start}</strong> → <strong>{window.end}</strong>{" "}
+        (7 days ending yesterday). Injuries + games played come from MLB Stats API.
+        {loadingIntel ? " · Loading live intel…" : ""}
+      </div>
 
       <div className="mb-4 flex flex-wrap gap-2">
         {(["chad", "john"] as const).map((id) => (
@@ -93,6 +155,15 @@ function HrPicksPage() {
               : ` (${weekPicks(hr.sides[id], week).length}/3)`}
           </Button>
         ))}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={loadingIntel}
+          onClick={() => void loadIntel()}
+        >
+          Refresh intel
+        </Button>
       </div>
 
       <div className="mb-4 rounded-3xl comic-border comic-shadow bg-gradient-to-r from-amber-100 to-cream p-4">
@@ -102,15 +173,15 @@ function HrPicksPage() {
         <p className="font-display text-xl font-bold">
           {myPicks.length}/{HR_PICKS_PER_WEEK} hitters selected
         </p>
-        <p className="mt-1 text-xs font-semibold text-ink-muted">
-          Tap a name to add or remove. Same hitter can be on both sides — you each score their HRs.
-        </p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {myPicks.length === 0 && (
             <li className="text-sm font-bold text-ink-muted">No picks yet</li>
           )}
           {myPicks.map((id) => {
             const p = pool.find((x) => x.id === id);
+            const live = intel[id];
+            const det = result?.details?.[id];
+            const showHrs = det?.hrs ?? live?.hrsInWindow;
             return (
               <li key={id}>
                 <button
@@ -122,41 +193,69 @@ function HrPicksPage() {
                   }}
                   className="rounded-full comic-border bg-ink px-3 py-1 text-xs font-bold text-cream"
                 >
-                  {p?.name ?? id} ×
+                  {p?.name ?? id}
+                  {typeof showHrs === "number" ? ` ${showHrs}HR` : ""} ×
                 </button>
               </li>
             );
           })}
         </ul>
 
-        {status.locked && status.result ? (
+        {status.locked && result ? (
           <div className="mt-3 rounded-2xl bg-white/80 px-3 py-2 text-sm font-bold">
-            Week locked · {hr.sides.chad.displayName} {status.result.chadTotal} HR —{" "}
-            {hr.sides.john.displayName} {status.result.johnTotal} HR
-            <Button
-              type="button"
-              size="sm"
-              className="mt-2 w-full"
-              onClick={() => {
-                advanceHrWeek();
-                toast.success("Next week — pick fresh mashers");
-              }}
-            >
-              Next week
-            </Button>
+            Week locked · {hr.sides.chad.displayName} {result.chadTotal} HR —{" "}
+            {hr.sides.john.displayName} {result.johnTotal} HR
+            <span className="mt-1 block text-xs font-semibold text-ink-muted">
+              Source: {result.source ?? "sim"}
+              {result.window
+                ? ` · ${result.window.start} → ${result.window.end}`
+                : ""}
+            </span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const r = await refreshHrLive();
+                  if (!r.ok) toast.error(r.error);
+                  else toast.success(`Updated from MLB (${r.source})`);
+                }}
+              >
+                Refresh live HRs
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  advanceHrWeek();
+                  toast.success("Next week — pick fresh mashers");
+                }}
+              >
+                Next week
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               type="button"
-              disabled={!status.chadReady || !status.johnReady}
-              onClick={() => {
-                const r = lockHrWeek();
-                if (!r.ok) toast.error(r.error ?? "Need both sides at 3 picks");
-                else toast.success("Week locked — bombs away!");
+              disabled={!status.chadReady || !status.johnReady || locking}
+              onClick={async () => {
+                setLocking(true);
+                try {
+                  const r = await lockHrWeekLive();
+                  if (!r.ok) toast.error(r.error ?? "Need both sides at 3 picks");
+                  else
+                    toast.success(
+                      `Locked with ${r.source === "live" ? "real MLB HRs" : r.source === "mixed" ? "live + sim" : "sim fallback"}`,
+                    );
+                } finally {
+                  setLocking(false);
+                }
               }}
             >
-              Lock & score week
+              {locking ? "Scoring…" : "Lock & score (live MLB)"}
             </Button>
             {!status.chadReady && (
               <span className="text-xs font-bold text-coral">Chad needs 3</span>
@@ -171,23 +270,17 @@ function HrPicksPage() {
       {oppPicks.length > 0 && (
         <div className="mb-4 rounded-2xl comic-border bg-white px-3 py-2">
           <p className="text-[10px] font-bold uppercase text-ink-muted">
-            {opp.displayName}&apos;s picks {status.locked ? "(final)" : "(visible for buddy play)"}
+            {opp.displayName}&apos;s picks
           </p>
           <p className="text-sm font-bold">
             {oppPicks
-              .map((id) => pool.find((p) => p.id === id)?.name ?? id)
+              .map((id) => {
+                const n = pool.find((p) => p.id === id)?.name ?? id;
+                const hrs = result?.details?.[id]?.hrs ?? intel[id]?.hrsInWindow;
+                return typeof hrs === "number" ? `${n} (${hrs}HR)` : n;
+              })
               .join(" · ")}
           </p>
-          {status.locked && status.result && (
-            <p className="text-xs font-semibold text-ink-muted">
-              {oppPicks
-                .map((id) => {
-                  const n = pool.find((p) => p.id === id)?.name ?? id;
-                  return `${n} ${status.result!.playerHrs[id] ?? 0}`;
-                })
-                .join(" · ")}
-            </p>
-          )}
         </div>
       )}
 
@@ -201,13 +294,23 @@ function HrPicksPage() {
       <ul className="space-y-2 pb-8">
         {filtered.map((p) => {
           const selected = myPicks.includes(p.id);
-          const hrs = status.result?.playerHrs[p.id];
+          const i = intel[p.id];
+          const detail = result?.details?.[p.id];
+          const il = i?.injuryCode === "il" || detail?.injuryCode === "il";
+          const hrs = detail?.hrs ?? i?.hrsInWindow;
+          const games = detail?.games ?? i?.gamesInWindow;
+          const yHR = detail?.hrsYesterday ?? i?.hrsYesterday;
+          const teamG = detail?.teamGamesInWindow ?? i?.teamGamesInWindow;
+
           return (
             <li key={p.id}>
               <button
                 type="button"
                 disabled={status.locked || (!selected && myPicks.length >= 3)}
                 onClick={() => {
+                  if (il && !selected) {
+                    toast.message(`${p.name} is on the IL — you can still pick (likely 0 HR)`);
+                  }
                   const r = toggleHrPick(p.id);
                   if (!r.ok) toast.error(r.error);
                 }}
@@ -216,11 +319,19 @@ function HrPicksPage() {
                   selected
                     ? "bg-ink text-cream ring-2 ring-coral"
                     : "bg-white hover:bg-cream",
+                  il && !selected && "opacity-70 border-dashed",
                   status.locked && "opacity-80",
                 )}
               >
-                <div>
-                  <p className="text-sm font-bold">{p.name}</p>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">
+                    {p.name}{" "}
+                    {il && (
+                      <span className="rounded bg-coral-soft px-1.5 py-0.5 text-[10px] font-bold text-coral">
+                        IL
+                      </span>
+                    )}
+                  </p>
                   <p
                     className={cn(
                       "text-xs font-semibold",
@@ -228,12 +339,27 @@ function HrPicksPage() {
                     )}
                   >
                     {p.team} · {p.position}
-                    {typeof hrs === "number" ? ` · ${hrs} HR this week` : ""}
+                    {typeof hrs === "number" ? ` · ${hrs} HR / ${games ?? 0} G in window` : ""}
+                    {typeof yHR === "number" && (i?.playedYesterday || detail?.playedYesterday)
+                      ? ` · yday ${yHR} HR`
+                      : teamG === 0 && i
+                        ? " · team off"
+                        : ""}
                   </p>
+                  {(i?.note || detail?.note) && (
+                    <p
+                      className={cn(
+                        "text-[10px] font-semibold",
+                        selected ? "text-cream/70" : "text-coral",
+                      )}
+                    >
+                      {detail?.note ?? i?.note}
+                    </p>
+                  )}
                 </div>
                 <span
                   className={cn(
-                    "text-xs font-bold",
+                    "shrink-0 text-xs font-bold",
                     selected ? "text-cream" : "text-ink-muted",
                   )}
                 >

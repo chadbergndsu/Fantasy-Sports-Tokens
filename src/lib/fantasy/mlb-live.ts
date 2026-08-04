@@ -1,10 +1,10 @@
 /**
- * Live MLB slate via the public MLB Stats API (statsapi.mlb.com).
- * No API key. Unofficial but widely used in open-source baseball tools
- * (MLB-StatsAPI / community wrappers). We only read schedule + linescore.
- *
- * Demo stays offline-first: this is an optional enrichment when the network works.
+ * Live MLB data via the public Stats API (statsapi.mlb.com) — no API key.
+ * Used for: daily slate, real HR game logs, IL/status, team schedules.
  */
+import { mlbIdForSeed } from "./mlb-ids";
+
+const BASE = "https://statsapi.mlb.com/api/v1";
 
 export interface MlbLiveGame {
   gamePk: number;
@@ -25,12 +25,59 @@ export interface MlbLiveSlate {
   fetchedAt: string;
 }
 
-function todayIsoDate(d = new Date()): string {
-  // MLB API expects YYYY-MM-DD in Eastern-ish “game day”; use local calendar date.
+export type MlbInjuryCode =
+  | "active"
+  | "il"
+  | "restricted"
+  | "minors"
+  | "unknown";
+
+export interface MlbPlayerLiveIntel {
+  seedId: string;
+  mlbId: number | null;
+  fullName?: string;
+  /** IL / active from team roster */
+  injuryCode: MlbInjuryCode;
+  injuryLabel: string;
+  /** HRs in the scoring window (real game logs) */
+  hrsInWindow: number;
+  /** Games appeared in window */
+  gamesInWindow: number;
+  /** Yesterday's HRs (calendar yesterday) */
+  hrsYesterday: number;
+  playedYesterday: boolean;
+  /** Team has a game scheduled in window (even if player sat) */
+  teamGamesInWindow: number;
+  /** Last game date in log (if any) */
+  lastGameDate: string | null;
+  source: "live" | "unmapped" | "error";
+  note?: string;
+}
+
+export function isoDate(d = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+export function addDaysIso(iso: string, delta: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d!));
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Rolling 7-day window ending yesterday (complete days). */
+export function scoringWindowEndingYesterday(now = new Date()): {
+  start: string;
+  end: string;
+  yesterday: string;
+} {
+  const today = isoDate(now);
+  const yesterday = addDaysIso(today, -1);
+  const start = addDaysIso(yesterday, -6);
+  return { start, end: yesterday, yesterday };
 }
 
 type MlbScheduleJson = {
@@ -45,11 +92,11 @@ type MlbScheduleJson = {
       };
       teams?: {
         away?: {
-          team?: { name?: string };
+          team?: { name?: string; id?: number; abbreviation?: string };
           score?: number;
         };
         home?: {
-          team?: { name?: string };
+          team?: { name?: string; id?: number; abbreviation?: string };
           score?: number;
         };
       };
@@ -87,11 +134,298 @@ export function parseMlbSchedule(json: MlbScheduleJson, date: string): MlbLiveSl
   };
 }
 
-/** Browser/server fetch of today's MLB games. */
-export async function fetchMlbLiveSlate(date = todayIsoDate()): Promise<MlbLiveSlate> {
-  const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${date}&hydrate=linescore,team`;
+export async function fetchMlbLiveSlate(date = isoDate()): Promise<MlbLiveSlate> {
+  const url = `${BASE}/schedule?sportId=1&date=${date}&hydrate=linescore,team`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`MLB Stats API ${res.status}`);
   const json = (await res.json()) as MlbScheduleJson;
   return parseMlbSchedule(json, date);
+}
+
+/** Seed team abbrev → MLB team id (2026). */
+export const TEAM_ABBREV_TO_ID: Record<string, number> = {
+  ATH: 133,
+  PIT: 134,
+  SD: 135,
+  SEA: 136,
+  SF: 137,
+  STL: 138,
+  TB: 139,
+  TEX: 140,
+  TOR: 141,
+  MIN: 142,
+  PHI: 143,
+  ATL: 144,
+  CWS: 145,
+  MIA: 146,
+  NYY: 147,
+  MIL: 158,
+  LAA: 108,
+  AZ: 109,
+  ARI: 109,
+  BAL: 110,
+  BOS: 111,
+  CHC: 112,
+  CIN: 113,
+  CLE: 114,
+  COL: 115,
+  DET: 116,
+  HOU: 117,
+  KC: 118,
+  LAD: 119,
+  WSH: 120,
+  WAS: 120,
+  NYM: 121,
+};
+
+function classifyStatus(description: string | undefined, code: string | undefined): {
+  code: MlbInjuryCode;
+  label: string;
+} {
+  const d = (description ?? "").toLowerCase();
+  const c = (code ?? "").toUpperCase();
+  if (
+    c.startsWith("D") ||
+    c === "ILF" ||
+    d.includes("injur") ||
+    d.includes("rehab") ||
+    d.includes("60-day") ||
+    d.includes("15-day") ||
+    d.includes("10-day") ||
+    d.includes("7-day")
+  ) {
+    return { code: "il", label: description || code || "IL" };
+  }
+  if (d.includes("restricted") || c === "RST") {
+    return { code: "restricted", label: description || "Restricted" };
+  }
+  if (d.includes("minors") || d.includes("reassigned") || c === "MIN") {
+    return { code: "minors", label: description || "Minors" };
+  }
+  if (c === "A" || d === "active") {
+    return { code: "active", label: "Active" };
+  }
+  return { code: "unknown", label: description || code || "Unknown" };
+}
+
+type GameLogSplit = {
+  date?: string;
+  stat?: { homeRuns?: number; gamesPlayed?: number };
+};
+
+export function sumHrsFromGameLog(
+  splits: GameLogSplit[],
+  start: string,
+  end: string,
+): { hrs: number; games: number; lastGameDate: string | null; hrsYesterday: number; playedYesterday: boolean; yesterday: string } {
+  const yesterday = end; // window end is yesterday by convention when using scoringWindowEndingYesterday
+  let hrs = 0;
+  let games = 0;
+  let lastGameDate: string | null = null;
+  let hrsYesterday = 0;
+  let playedYesterday = false;
+  for (const s of splits) {
+    const date = s.date;
+    if (!date || date < start || date > end) continue;
+    const hr = s.stat?.homeRuns ?? 0;
+    hrs += hr;
+    games += 1;
+    if (!lastGameDate || date > lastGameDate) lastGameDate = date;
+    if (date === yesterday) {
+      hrsYesterday = hr;
+      playedYesterday = true;
+    }
+  }
+  return { hrs, games, lastGameDate, hrsYesterday, playedYesterday, yesterday };
+}
+
+export async function fetchHittingGameLog(
+  mlbId: number,
+  season = new Date().getFullYear(),
+): Promise<GameLogSplit[]> {
+  const url = `${BASE}/people/${mlbId}/stats?stats=gameLog&group=hitting&season=${season}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`gameLog ${mlbId} ${res.status}`);
+  const json = (await res.json()) as {
+    stats?: Array<{ splits?: GameLogSplit[] }>;
+  };
+  return json.stats?.[0]?.splits ?? [];
+}
+
+/** Roster status for one team (includes IL codes). */
+export async function fetchTeamRosterStatuses(
+  teamId: number,
+  season = new Date().getFullYear(),
+): Promise<Map<number, { code: MlbInjuryCode; label: string }>> {
+  const url = `${BASE}/teams/${teamId}/roster?rosterType=fullRoster&season=${season}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`roster ${teamId} ${res.status}`);
+  const json = (await res.json()) as {
+    roster?: Array<{
+      person?: { id?: number };
+      status?: { code?: string; description?: string };
+    }>;
+  };
+  const map = new Map<number, { code: MlbInjuryCode; label: string }>();
+  for (const e of json.roster ?? []) {
+    const id = e.person?.id;
+    if (!id) continue;
+    map.set(id, classifyStatus(e.status?.description, e.status?.code));
+  }
+  return map;
+}
+
+/** How many games a team played (final/live) in [start, end]. */
+export async function fetchTeamGamesInWindow(
+  teamId: number,
+  start: string,
+  end: string,
+): Promise<number> {
+  const url = `${BASE}/schedule?sportId=1&teamId=${teamId}&startDate=${start}&endDate=${end}`;
+  const res = await fetch(url);
+  if (!res.ok) return 0;
+  const json = (await res.json()) as MlbScheduleJson;
+  let n = 0;
+  for (const day of json.dates ?? []) {
+    for (const g of day.games ?? []) {
+      const st = g.status?.abstractGameState;
+      if (st === "Final" || st === "Live") n += 1;
+    }
+  }
+  return n;
+}
+
+/**
+ * Live intel for a seed hitter: HRs in window, yesterday, IL status, team schedule.
+ * Falls back gracefully when unmapped or offline.
+ */
+export async function fetchPlayerLiveIntel(
+  seedId: string,
+  teamAbbrev: string,
+  window: { start: string; end: string; yesterday: string },
+  opts?: {
+    statusByMlbId?: Map<number, { code: MlbInjuryCode; label: string }>;
+    season?: number;
+  },
+): Promise<MlbPlayerLiveIntel> {
+  const mlbId = mlbIdForSeed(seedId);
+  if (!mlbId) {
+    return {
+      seedId,
+      mlbId: null,
+      injuryCode: "unknown",
+      injuryLabel: "Unmapped",
+      hrsInWindow: 0,
+      gamesInWindow: 0,
+      hrsYesterday: 0,
+      playedYesterday: false,
+      teamGamesInWindow: 0,
+      lastGameDate: null,
+      source: "unmapped",
+      note: "No MLB person id for this seed player",
+    };
+  }
+  try {
+    const season = opts?.season ?? new Date().getFullYear();
+    const [splits, teamGames] = await Promise.all([
+      fetchHittingGameLog(mlbId, season),
+      (() => {
+        const tid = TEAM_ABBREV_TO_ID[teamAbbrev];
+        return tid
+          ? fetchTeamGamesInWindow(tid, window.start, window.end)
+          : Promise.resolve(0);
+      })(),
+    ]);
+    const summed = sumHrsFromGameLog(splits, window.start, window.end);
+    // re-compute yesterday specifically against window.yesterday
+    let hrsYesterday = 0;
+    let playedYesterday = false;
+    for (const s of splits) {
+      if (s.date === window.yesterday) {
+        hrsYesterday = s.stat?.homeRuns ?? 0;
+        playedYesterday = true;
+      }
+    }
+    const status =
+      opts?.statusByMlbId?.get(mlbId) ??
+      ({ code: "unknown" as const, label: "Status unknown" });
+    return {
+      seedId,
+      mlbId,
+      injuryCode: status.code,
+      injuryLabel: status.label,
+      hrsInWindow: summed.hrs,
+      gamesInWindow: summed.games,
+      hrsYesterday,
+      playedYesterday,
+      teamGamesInWindow: teamGames,
+      lastGameDate: summed.lastGameDate,
+      source: "live",
+      note:
+        status.code === "il"
+          ? `On list: ${status.label}`
+          : summed.games === 0 && teamGames > 0
+            ? "Team played; player did not appear"
+            : teamGames === 0
+              ? "Team off / no games in window"
+              : undefined,
+    };
+  } catch (e) {
+    return {
+      seedId,
+      mlbId,
+      injuryCode: "unknown",
+      injuryLabel: "Error",
+      hrsInWindow: 0,
+      gamesInWindow: 0,
+      hrsYesterday: 0,
+      playedYesterday: false,
+      teamGamesInWindow: 0,
+      lastGameDate: null,
+      source: "error",
+      note: e instanceof Error ? e.message : "fetch failed",
+    };
+  }
+}
+
+/**
+ * Batch intel for many seed players. Loads roster statuses for involved teams once.
+ */
+export async function fetchHittersLiveIntel(
+  players: Array<{ id: string; team: string }>,
+  window = scoringWindowEndingYesterday(),
+): Promise<Record<string, MlbPlayerLiveIntel>> {
+  const season = new Date().getFullYear();
+  const teamIds = new Set<number>();
+  for (const p of players) {
+    const tid = TEAM_ABBREV_TO_ID[p.team];
+    if (tid) teamIds.add(tid);
+  }
+  const statusByMlbId = new Map<number, { code: MlbInjuryCode; label: string }>();
+  await Promise.all(
+    [...teamIds].map(async (tid) => {
+      try {
+        const m = await fetchTeamRosterStatuses(tid, season);
+        for (const [id, st] of m) statusByMlbId.set(id, st);
+      } catch {
+        /* ignore team failures */
+      }
+    }),
+  );
+
+  const out: Record<string, MlbPlayerLiveIntel> = {};
+  // Concurrency limit ~6
+  const queue = [...players];
+  const workers = Array.from({ length: 6 }, async () => {
+    while (queue.length) {
+      const p = queue.shift();
+      if (!p) break;
+      out[p.id] = await fetchPlayerLiveIntel(p.id, p.team, window, {
+        statusByMlbId,
+        season,
+      });
+    }
+  });
+  await Promise.all(workers);
+  return out;
 }
