@@ -60,17 +60,21 @@ Same manager face; **gear upgrades by standings place** (per sport):
 
 ## Buddy test — MLB for John
 
+**Public (share this):**  
+https://lighthouse-fantasy.vercel.app/play/mlb
+
 ```bash
 npm run dev
 # Local:  http://localhost:8080/play/mlb
-# LAN:    http://<your-ip>:8080/play/mlb   (currently 192.168.254.84 on this machine)
+# LAN:    http://<your-ip>:8080/play/mlb
 ```
 
 1. Open `/play/mlb`  
 2. Tap **I'm John — join MLB now** (code `BEACON-MLB` is automatic)  
 3. Lands on **Live scores**
 
-Full handoff notes: **FOR-JOHN.md**
+Full handoff notes: **FOR-JOHN.md**  
+Deployed on Vercel (`framework: tanstack-start`). Production alias: `https://lighthouse-fantasy.vercel.app`
 
 ## Setup
 

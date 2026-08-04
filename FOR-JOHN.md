@@ -1,14 +1,18 @@
 # MLB test — for John ⚾
 
 **Lighthouse Fantasy · LBC Beacon League (MLB)**  
-No account. No money league. Guest demo on the same Wi‑Fi.
+No account. No money league. Guest demo — works on phone data or any Wi‑Fi.
 
-## Fastest path
+## Fastest path (public)
 
-1. Open: **`http://192.168.254.84:8080/play/mlb`**  
-   (If that IP fails, ask Chad for the current address — laptop must be on and `npm run dev` running.)
+1. Open: **`https://lighthouse-fantasy.vercel.app/play/mlb`**
 2. Tap **I'm John — join MLB now**
 3. You’re on the **Live scores** board — win % and projections update when you hit **Refresh live**
+
+### Local / LAN (optional)
+
+- Local: `http://localhost:8080/play/mlb`
+- Same Wi‑Fi as Chad’s laptop: `http://192.168.254.84:8080/play/mlb` (laptop must be on + `npm run dev`)
 
 ## What to poke
 
