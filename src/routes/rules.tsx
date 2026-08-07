@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/app-shell";
 import { CHURCH } from "@/lib/fantasy/brand";
 import { BEACON_TOKEN_START, PLAYOFF_SPOTS } from "@/lib/fantasy/types";
+import { NFL_2026, CFB_2026 } from "@/lib/fantasy/season";
+import { PPR_RULE_BLURB } from "@/lib/fantasy/scoring";
 
 export const Route = createFileRoute("/rules")({
   component: RulesPage,
@@ -19,31 +21,37 @@ function RulesPage() {
           </p>
         </section>
         <section>
-          <h2 className="font-display text-lg font-bold">Sports</h2>
+          <h2 className="font-display text-lg font-bold">2026 football season</h2>
           <p className="mt-1 text-ink-muted">
-            Yahoo-style: separate leagues for NFL, college football, and MLB. Join each with its
-            invite code. Place icons and standings are per sport.
+            NFL: draft night {NFL_2026.draftNightHint}. Week 1 kickoff{" "}
+            <strong>{NFL_2026.kickoffLabel}</strong> ({NFL_2026.totalWeeks} weeks). Code{" "}
+            <code className="rounded bg-white px-1 comic-border">BEACON-NFL</code>.
+          </p>
+          <p className="mt-2 text-ink-muted">
+            CFB: Week 1 <strong>{CFB_2026.kickoffLabel}</strong> ({CFB_2026.totalWeeks} weeks).
+            Code <code className="rounded bg-white px-1 comic-border">BEACON-CFB</code>.
           </p>
         </section>
         <section>
           <h2 className="font-display text-lg font-bold">Scoring & playoffs</h2>
-          <p className="mt-1 text-ink-muted">
-            Football: PPR-style points. Baseball: H2H points. Top{" "}
-            <strong>{PLAYOFF_SPOTS}</strong> make the Lighthouse Cup (or sport equivalent).
+          <p className="mt-1 text-ink-muted">{PPR_RULE_BLURB}</p>
+          <p className="mt-2 text-ink-muted">
+            Baseball: Home Run League (pick 3 · most HRs). Top{" "}
+            <strong>{PLAYOFF_SPOTS}</strong> make the Lighthouse Cup.
           </p>
         </section>
         <section>
           <h2 className="font-display text-lg font-bold">Beacon Tokens</h2>
           <p className="mt-1 text-ink-muted">
             Every team starts with <strong>{BEACON_TOKEN_START}</strong> season tokens. Highest bid
-            wins free agents. Tokens are not cash and never leave the demo.
+            wins free agents. Tokens are not cash.
           </p>
         </section>
         <section>
           <h2 className="font-display text-lg font-bold">Draft</h2>
           <p className="mt-1 text-ink-muted">
-            Snake draft with a live clock and CPU auto-pick. Restarting a draft clears rosters and
-            resets tokens for the demo.
+            Snake draft with a live clock. Claim your manager seat in Commissioner tools, then
+            start the draft from Draft. Restarting clears rosters and resets tokens.
           </p>
         </section>
         <section>

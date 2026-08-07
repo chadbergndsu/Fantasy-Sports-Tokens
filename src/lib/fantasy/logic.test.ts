@@ -25,30 +25,50 @@ describe("simPlayerPoints", () => {
   });
 });
 
-describe("createLeague + standings", () => {
+describe("createLeague preseason (default football)", () => {
   for (const sport of ["nfl", "cfb"] as const) {
-    it(`seeds ${sport} with 10 teams and standings`, () => {
+    it(`seeds ${sport} undrafted Week 1 for 2026`, () => {
       const league = createLeague(sport, true);
       assert.equal(league.teams.length, 10);
       assert.equal(league.joined, true);
-      assert.ok(league.userTeamId);
+      assert.equal(league.currentWeek, 1);
+      assert.equal(league.seasonYear, 2026);
+      assert.equal(league.phase, "preseason");
+      assert.equal(league.draft.status, "idle");
+      assert.equal(league.draft.picks.length, 0);
+      const emptySlots = league.teams.flatMap((t) =>
+        t.roster.filter((s) => s.playerId),
+      );
+      assert.equal(emptySlots.length, 0);
+      assert.ok(league.freeAgents.length >= 180);
       const standings = computeStandings(league);
       assert.equal(standings.length, 10);
-      assert.equal(standings[0]!.place, 1);
-      assert.equal(standings[0]!.rankTier, "crown");
-      assert.equal(standings[9]!.rankTier, "lantern");
-      assert.equal(standings[0]!.inPlayoffs, true);
-      assert.equal(standings[5]!.inPlayoffs, true);
-      assert.equal(standings[6]!.inPlayoffs, false);
       const totalWins = league.teams.reduce((s, t) => s + t.wins, 0);
-      assert.ok(totalWins > 0);
-      assert.ok(league.chat.length >= 1);
-      assert.equal(league.draft.status, "complete");
-      assert.ok(league.weekRecaps.length >= 1);
-      assert.equal(league.playoffSpots, 6);
+      assert.equal(totalWins, 0);
     });
   }
+});
 
+describe("createLeague midseason-demo", () => {
+  for (const sport of ["nfl", "cfb"] as const) {
+    it(`can load ${sport} mid-season feature demo`, () => {
+      const league = createLeague(sport, true, { mode: "midseason-demo" });
+      assert.equal(league.phase, "regular");
+      assert.equal(league.draft.status, "complete");
+      assert.ok(league.currentWeek > 1);
+      const standings = computeStandings(league);
+      assert.equal(standings[0]!.rankTier, "crown");
+      const totalWins = league.teams.reduce((s, t) => s + t.wins, 0);
+      assert.ok(totalWins > 0);
+      for (const team of league.teams) {
+        const filled = team.roster.filter((s) => s.playerId).length;
+        assert.equal(filled, team.roster.length);
+      }
+    });
+  }
+});
+
+describe("createLeague mlb shell", () => {
   it("seeds mlb shell (HR league uses hrDerby, week 1)", () => {
     const league = createLeague("mlb", true);
     assert.equal(league.teams.length, 10);
@@ -66,20 +86,26 @@ describe("isSportId", () => {
 
 describe("deep player universes", () => {
   for (const sport of ["nfl", "cfb", "mlb"] as const) {
-    it(`${sport} has 180+ named players, full rosters, and free agents`, async () => {
+    it(`${sport} has 180+ named players`, async () => {
       const { allPlayers, createLeague, SLOT_TEMPLATES } = await import("./seed");
       const pool = allPlayers(sport);
       const named = pool.filter((p) => !p.id.includes("-fill-"));
       assert.ok(named.length >= 180, `${sport}: expected 180+ named, got ${named.length}`);
       const ids = new Set(named.map((p) => p.id));
       assert.equal(ids.size, named.length, `${sport}: player ids must be unique`);
-      const league = createLeague(sport, true);
+      const league = createLeague(sport, true, {
+        mode: sport === "mlb" ? "midseason-demo" : "midseason-demo",
+      });
       for (const team of league.teams) {
         assert.equal(team.roster.length, SLOT_TEMPLATES[sport].length);
         const filled = team.roster.filter((s) => s.playerId).length;
-        assert.equal(filled, SLOT_TEMPLATES[sport].length, `${team.name} should be fully filled`);
+        assert.equal(
+          filled,
+          SLOT_TEMPLATES[sport].length,
+          `${team.name} should be fully filled in midseason demo`,
+        );
       }
-      assert.ok(league.freeAgents.length >= 40, `${sport}: free agent board should be deep`);
+      assert.ok(league.freeAgents.length >= 40);
     });
   }
 });

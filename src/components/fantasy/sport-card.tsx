@@ -12,7 +12,7 @@ const accents: Record<string, string> = {
 
 export function SportCard({ sport, league }: { sport: SportId; league: League }) {
   const meta = SPORTS[sport];
-  const featured = sport === "mlb";
+  const featured = sport === "nfl";
   return (
     <div
       className={cn(
@@ -25,7 +25,7 @@ export function SportCard({ sport, league }: { sport: SportId; league: League })
         <div>
           {featured && (
             <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-coral">
-              Featured · Chad vs John · pick 3 HRs
+              Featured · 2026 season · Week 1 Sep 10
             </p>
           )}
           <p className="text-4xl" aria-hidden>
@@ -48,7 +48,7 @@ export function SportCard({ sport, league }: { sport: SportId; league: League })
       <p className="mt-1 text-xs font-bold text-ink">
         {sport === "mlb"
           ? `HR picks · Code ${league.code}`
-          : `Week ${league.currentWeek} · ${league.teamCount} teams · Code ${league.code}`}
+          : `${league.seasonYear} · ${league.phase} · Week ${league.currentWeek} · Code ${league.code}`}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button asChild size="sm">
@@ -56,6 +56,13 @@ export function SportCard({ sport, league }: { sport: SportId; league: League })
             {league.joined ? "Open league" : "Sign up"}
           </Link>
         </Button>
+        {league.joined && sport !== "mlb" && league.phase === "preseason" && (
+          <Button asChild size="sm" variant="secondary">
+            <Link to="/sport/$sportId/draft" params={{ sportId: sport }}>
+              Draft
+            </Link>
+          </Button>
+        )}
         {league.joined && (
           <Button asChild size="sm" variant="secondary">
             <Link to="/sport/$sportId/standings" params={{ sportId: sport }}>

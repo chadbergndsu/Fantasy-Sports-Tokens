@@ -61,6 +61,7 @@ function RosterPage() {
   const starters = userTeam.roster
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => s.slot !== "BN");
+  const emptyStarters = starters.filter(({ s }) => !s.playerId).length;
   const bench = userTeam.roster
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => s.slot === "BN");
@@ -177,6 +178,13 @@ function RosterPage() {
   return (
     <AppShell title="My roster" subtitle={`${userTeam.name} · set your lineup`}>
       <LeagueNav sport={sport} path={path} />
+
+      {!locked && emptyStarters > 0 && (
+        <p className="mb-3 rounded-2xl comic-border bg-coral-soft px-3 py-2 text-sm font-bold">
+          {emptyStarters} empty starter slot
+          {emptyStarters === 1 ? "" : "s"} — fill before kickoff lock.
+        </p>
+      )}
 
       <div className="mb-4 flex items-center gap-3 rounded-3xl comic-border comic-shadow bg-cream p-3">
         <RankAvatar

@@ -54,7 +54,7 @@ describe("assignPlayerToRoster", () => {
 
 describe("draft archive from seed", () => {
   it("marks draft complete with picks", () => {
-    const league = createLeague("nfl", true);
+    const league = createLeague("nfl", true, { mode: "midseason-demo" });
     assert.equal(league.draft.status, "complete");
     assert.ok(league.draft.picks.length > 0);
     assert.equal(league.teams[0]?.beaconTokens, BEACON_TOKEN_START);
@@ -71,7 +71,7 @@ describe("beacon tokens", () => {
   });
 
   it("rejects overspend", () => {
-    const team = createLeague("nfl", true).teams.find((t) => t.isUser)!;
+    const team = createLeague("nfl", true, { mode: "midseason-demo" }).teams.find((t) => t.isUser)!;
     const r = canBid(team, BEACON_TOKEN_START + 1, 0);
     assert.equal(r.ok, false);
   });

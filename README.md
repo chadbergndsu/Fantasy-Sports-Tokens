@@ -20,7 +20,7 @@ Sign up separately for each sport — own league, draft board (seeded demo), sta
 - **Beacon Tokens:** Every team starts with **100** season tokens (not money/FAAB). Highest bid wins free agents.
 - **Fellowship chat (per sport):** Messages, pin a Bible verse, RSVP to after-service watch party.
 
-Persist key: `lighthouse-fantasy-v4`.
+Persist key: `lighthouse-fantasy-v10`.
 
 ### Beat-Yahoo surfaces
 - **Live scoreboard** with win probability + projected finals + auto refresh
@@ -59,9 +59,15 @@ Same manager face; **gear upgrades by standings place** (per sport):
 - React 19 + TypeScript + Vite
 - TanStack Start / Router
 - Tailwind CSS v4
-- Zustand + persist (`lighthouse-fantasy-v6`)
+- Zustand + persist (`lighthouse-fantasy-v10`)
 - Three.js + React Three Fiber (Beacon digital twin)
 - lucide-react + sonner
+
+## 2026 NFL season
+
+See **[docs/SEASON-2026.md](docs/SEASON-2026.md)** — draft Aug 30, Week 1 Sep 10, full PPR, `BEACON-NFL`.
+
+Undrafted Week 1 is the default. Commissioner can sync the calendar week, claim manager seats, or load a mid-season demo for feature tours.
 
 ## Open-source DNA (not the usual clone stack)
 
@@ -72,6 +78,7 @@ Ideas Yahoo/ESPN ignore — ported as **portable TypeScript** we own:
 | **[leeger](https://github.com/joeyagreco/leeger)** fantasy analytics | Pythagorean expected W, schedule luck, all-play matrix | **League IQ** `/insights` |
 | Chess **Elo** (open algorithm) | Manager ladder on completed H2H | League IQ + home card |
 | **MLB Stats API** (`statsapi.mlb.com`) — free, no key | Real game slate next to fantasy board | MLB **Live** scoreboard |
+| **Sleeper** public stats (`api.sleeper.app`) — free, no key | Weekly NFL box scores → our PPR | NFL **Score from Sleeper** |
 | **boardgame.io** patterns | Pure move functions for draft / lineup swaps (state machines without the full engine) | `draft-live`, roster swaps |
 | Local-first (Zustand persist) | Church Wi‑Fi / guest demos work offline | Whole app |
 | **Three.js / R3F** | 3D digital twin of Beacon League state | `/twin` · `src/lib/fantasy/twin.ts` |

@@ -6,9 +6,9 @@ export const SPORTS: Record<SportId, SportMeta> = {
     name: "NFL Football",
     shortName: "NFL",
     emoji: "🏈",
-    tagline: "Sunday fellowship + Monday scores",
-    seasonLabel: "NFL season weeks",
-    scoringLabel: "PPR · 1 QB, 2 RB, 2 WR, TE, FLEX, K, DST",
+    tagline: "2026 season · draft then Sept kickoff",
+    seasonLabel: "2026 NFL · 17 weeks",
+    scoringLabel: "Full PPR · 1 QB, 2 RB, 2 WR, TE, FLEX, K, DST",
     accent: "coral",
   },
   cfb: {
@@ -16,9 +16,9 @@ export const SPORTS: Record<SportId, SportMeta> = {
     name: "College Football",
     shortName: "CFB",
     emoji: "🎓",
-    tagline: "Saturday rivalry energy",
-    seasonLabel: "College football weeks",
-    scoringLabel: "PPR · college stars & team DST",
+    tagline: "2026 Saturdays · fellowship hall",
+    seasonLabel: "2026 CFB · 14 weeks",
+    scoringLabel: "Full PPR · college stars & team DST",
     accent: "sky",
   },
   mlb: {
@@ -33,8 +33,8 @@ export const SPORTS: Record<SportId, SportMeta> = {
   },
 };
 
-/** MLB / HR League first — buddy testing focus */
-export const SPORT_ORDER: SportId[] = ["mlb", "nfl", "cfb"];
+/** NFL first — Sept 2026 season prep */
+export const SPORT_ORDER: SportId[] = ["nfl", "cfb", "mlb"];
 
 /** Guest tester invite for Chad vs John HR derby */
 export const MLB_TEST = {

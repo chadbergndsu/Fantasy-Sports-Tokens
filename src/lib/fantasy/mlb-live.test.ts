@@ -244,7 +244,7 @@ describe("assign + cpu multi RB", () => {
 
 describe("finalizeWeek standings", () => {
   it("settles complete matchups into W/L", () => {
-    let league = createLeague("nfl", true);
+    let league = createLeague("nfl", true, { mode: "midseason-demo" });
     // clear records then settle week 1 incomplete path via tick
     const beforeWins = league.teams.reduce((s, t) => s + t.wins, 0);
     assert.ok(beforeWins > 0); // seed already settled past weeks

@@ -107,6 +107,13 @@ export interface DraftState {
   pickQueue: string[];
   picks: DraftPick[];
   rounds: number;
+  /**
+   * Seats claimed by humans on draft night — CPU must not auto-pick these
+   * between picks (clock expiry still auto-fills so the board never stalls).
+   */
+  humanSeatIds?: string[];
+  /** Commish / clock phone paused the draft */
+  paused?: boolean;
 }
 
 export interface FaBid {
@@ -192,6 +199,9 @@ export interface AppNotification {
   href?: string;
 }
 
+/** Football season lifecycle for NFL/CFB (MLB shell may stay regular). */
+export type LeaguePhase = "preseason" | "draft" | "regular" | "playoffs";
+
 export interface League {
   id: string;
   sport: SportId;
@@ -201,6 +211,10 @@ export interface League {
   teamCount: number;
   currentWeek: number;
   totalWeeks: number;
+  /** Calendar year for this season (e.g. 2026) */
+  seasonYear: number;
+  /** preseason = undrafted Week 1 ready; draft while live; regular after draft */
+  phase: LeaguePhase;
   /** Top N make Lighthouse Cup / playoffs */
   playoffSpots: number;
   teams: Team[];
@@ -281,6 +295,11 @@ export interface FantasyState {
   lastSport: SportId | null;
   notifications: AppNotification[];
   trophies: Trophy[];
+  /**
+   * Device-local: only this phone should call draftTick (multi-phone rooms).
+   * Not part of synced League — each device keeps its own flag.
+   */
+  draftClockHost: Partial<Record<"nfl" | "cfb", boolean>>;
 }
 
 export interface StandingRow {
