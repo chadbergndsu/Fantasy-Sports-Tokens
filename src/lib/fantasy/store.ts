@@ -37,12 +37,15 @@ import {
   createHrDerby,
   joinHrDerby,
   lockAndScoreWeek,
+  opponentSide,
   setHrCurrentWeek,
+  setSidePicks,
   toggleHitterPick,
   type HrSideId,
   type HrDerbyState,
 } from "./hr-derby";
 import { lockWeekWithLiveData, refreshWeekLiveData } from "./hr-live";
+import { decodeHrPicks } from "./hr-share";
 import { safeInternalHref } from "@/lib/utils/safe-href";
 
 import type {
@@ -80,6 +83,17 @@ interface FantasyActions {
   refreshHrLive: () => Promise<{ ok: boolean; error?: string; source?: string }>;
   advanceHrWeek: () => { ok: boolean; error?: string };
   setHrWeek: (week: number) => void;
+  /** Import a buddy's shared 3 picks (cross-phone play) from a code or link */
+  importHrPicks: (
+    code: string,
+  ) => {
+    ok: boolean;
+    error?: string;
+    side?: HrSideId;
+    name?: string;
+    count?: number;
+    week?: number;
+  };
   leaveLeague: (sport: SportId) => void;
   resetDemo: () => void;
   setLastSport: (sport: SportId | null) => void;
@@ -574,6 +588,61 @@ export const useFantasyStore = create<FantasyStore>()(
         set((s) => ({
           hrDerby: setHrCurrentWeek(s.hrDerby as HrDerbyState, week),
         }));
+      },
+
+      importHrPicks: (code) => {
+        const payload = decodeHrPicks(code);
+        if (!payload) {
+          return {
+            ok: false,
+            error: "That share code didn't scan — check the full link or code",
+          };
+        }
+        if (payload.picks.length === 0) {
+          return { ok: false, error: "No valid hitters found in that code" };
+        }
+        const snap = get().hrDerby as HrDerbyState;
+        if (snap.resultsByWeek[payload.week]?.locked) {
+          return { ok: false, error: `Week ${payload.week} is already locked` };
+        }
+
+        let hr: HrDerbyState = snap.joined
+          ? snap
+          : { ...snap, joined: true, activeSide: opponentSide(payload.side) };
+        hr = setHrCurrentWeek(hr, payload.week);
+        hr = {
+          ...hr,
+          sides: {
+            ...hr.sides,
+            [payload.side]: {
+              ...hr.sides[payload.side],
+              displayName: payload.name,
+            },
+          },
+        };
+        hr = setSidePicks(hr, payload.side, payload.week, payload.picks);
+
+        set((s) => ({
+          hrDerby: hr,
+          lastSport: "mlb",
+          leagues: {
+            ...s.leagues,
+            mlb: {
+              ...s.leagues.mlb,
+              joined: true,
+              name: "LBC Beacon Home Run League",
+              code: "BEACON-HR",
+            },
+          },
+        }));
+
+        return {
+          ok: true,
+          side: payload.side,
+          name: payload.name,
+          count: payload.picks.length,
+          week: payload.week,
+        };
       },
 
       leaveLeague: (sport) => {
