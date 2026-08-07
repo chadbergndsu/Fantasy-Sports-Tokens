@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,27 @@ function PlayMlbPage() {
   const hr = useFantasyStore((s) => s.hrDerby);
   const joinHrDerby = useFantasyStore((s) => s.joinHrDerby);
   const setHrActiveSide = useFantasyStore((s) => s.setHrActiveSide);
+  const importHrPicks = useFantasyStore((s) => s.importHrPicks);
+
+  // Auto-import a buddy's picks when opened from a shared ?hr=<code> link,
+  // then head to the picks page to make your own selections.
+  useEffect(() => {
+    if (typeof globalThis.window === "undefined") return;
+    const match = /[?&]hr=([^&#]+)/.exec(globalThis.window.location.search);
+    if (!match?.[1]) return;
+    const res = importHrPicks(match[1]);
+    if (res.ok) {
+      toast.success(
+        `Imported ${res.name}'s ${res.count} pick${res.count === 1 ? "" : "s"} (week ${res.week})`,
+      );
+      void navigate({ to: "/sport/$sportId/picks", params: { sportId: "mlb" } });
+    } else {
+      toast.error(res.error ?? "Could not import buddy picks");
+    }
+    const url = new URL(globalThis.window.location.href);
+    url.searchParams.delete("hr");
+    globalThis.window.history.replaceState({}, "", url.toString());
+  }, [importHrPicks, navigate]);
 
   const enter = (side: "chad" | "john", name: string) => {
     const res = joinHrDerby(side, name);
