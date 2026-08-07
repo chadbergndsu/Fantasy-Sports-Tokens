@@ -78,6 +78,7 @@ Ideas Yahoo/ESPN ignore — ported as **portable TypeScript** we own:
 | **[leeger](https://github.com/joeyagreco/leeger)** fantasy analytics | Pythagorean expected W, schedule luck, all-play matrix | **League IQ** `/insights` |
 | Chess **Elo** (open algorithm) | Manager ladder on completed H2H | League IQ + home card |
 | **MLB Stats API** (`statsapi.mlb.com`) — free, no key | Real game slate next to fantasy board | MLB **Live** scoreboard |
+| **Sleeper** public stats (`api.sleeper.app`) — free, no key | Weekly NFL box scores → our PPR | NFL **Score from Sleeper** |
 | **boardgame.io** patterns | Pure move functions for draft / lineup swaps (state machines without the full engine) | `draft-live`, roster swaps |
 | Local-first (Zustand persist) | Church Wi‑Fi / guest demos work offline | Whole app |
 | **Three.js / R3F** | 3D digital twin of Beacon League state | `/twin` · `src/lib/fantasy/twin.ts` |

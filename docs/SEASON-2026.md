@@ -24,7 +24,17 @@ Invite codes: `BEACON-NFL` · `BEACON-CFB` · `BEACON-HR` (summer HR derby).
 
 ## Scoring
 
-Full PPR — see `src/lib/fantasy/scoring.ts` and League charter. Offline weeks still use projection-based sim until nflverse/live snapshots land.
+Full PPR — see `src/lib/fantasy/scoring.ts` and League charter.
+
+**NFL live:** Scoreboard → **Score from Sleeper** pulls free public weekly box stats (`api.sleeper.app`) and applies **our** PPR rules. Preseason/empty 2026 weeks fall back to the prior season same week for practice.
+
+Offline sim tick remains available for CFB / demos.
+
+## Draft night (fellowship hall)
+
+1. One shared phone or export/import JSON between phones (Commish → Phone handoff).
+2. **Draft → Pass-the-phone seats** — tap your name when you're on the clock.
+3. CPU auto-picks empty seats after the timer.
 
 ## What is ready vs next
 
@@ -32,13 +42,14 @@ Full PPR — see `src/lib/fantasy/scoring.ts` and League charter. Offline weeks 
 - Undrafted Week 1 seed (not mid-season fake standings)
 - 2026 calendar + sync week
 - PPR rule engine (box score → points)
-- Claim team seats, start/reset season, mid-season demo toggle
-- Draft / roster / tokens / trades / fellowship chat
+- Sleeper weekly stats → PPR on NFL scoreboard
+- Claim team seats, pass-the-phone draft, league export/import
+- Start/reset season, mid-season demo toggle
 
-**Next (before multi-household play)**
-- PartyKit or similar shared room so every manager has their own phone on one league
-- nflverse / weekly snapshot JSON for real scoring
+**Next**
+- PartyKit shared room (true simultaneous multi-phone)
 - Optional auth for commissioner-only tools
+- CFB live feed parity
 
 ## Mid-season demo
 

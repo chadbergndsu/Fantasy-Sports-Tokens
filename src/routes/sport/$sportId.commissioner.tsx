@@ -32,7 +32,11 @@ function CommissionerPage() {
   const loadMidseasonDemo = useFantasyStore((s) => s.loadMidseasonDemo);
   const syncWeekFromCalendar = useFantasyStore((s) => s.syncWeekFromCalendar);
   const claimTeam = useFantasyStore((s) => s.claimTeam);
+  const scoreNflWeekLive = useFantasyStore((s) => s.scoreNflWeekLive);
+  const exportLeagueJson = useFantasyStore((s) => s.exportLeagueJson);
+  const importLeagueJson = useFantasyStore((s) => s.importLeagueJson);
   const [note, setNote] = useState(league.commissionerNote ?? "");
+  const [handoff, setHandoff] = useState("");
   const path = `/sport/${sport}/commissioner`;
   const meta = SPORTS[sport];
   const isFootball = sport === "nfl" || sport === "cfb";
@@ -109,7 +113,72 @@ function CommissionerPage() {
                     Open draft
                   </Link>
                 </Button>
+                {sport === "nfl" && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    type="button"
+                    onClick={async () => {
+                      const r = await scoreNflWeekLive({
+                        week: league.currentWeek,
+                      });
+                      if (r.ok) toast.success(`Scored from Sleeper (${r.source})`);
+                      else toast.error(r.error ?? "Failed");
+                    }}
+                  >
+                    Score week from Sleeper
+                  </Button>
+                )}
               </div>
+            </section>
+          )}
+
+          {isFootball && (
+            <section className="rounded-3xl comic-border comic-shadow bg-cream p-4">
+              <p className="font-display text-sm font-bold">Phone handoff</p>
+              <p className="text-xs font-semibold text-ink-muted">
+                Export league JSON, paste on another phone — bridge until PartyKit sync.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={async () => {
+                    const r = exportLeagueJson(sport);
+                    if (!r.ok || !r.json) {
+                      toast.error(r.error);
+                      return;
+                    }
+                    setHandoff(r.json);
+                    try {
+                      await navigator.clipboard.writeText(r.json);
+                      toast.success("League JSON copied");
+                    } catch {
+                      toast.message("Export ready below — copy manually");
+                    }
+                  }}
+                >
+                  Export / copy
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  type="button"
+                  onClick={() => {
+                    const r = importLeagueJson(handoff);
+                    if (r.ok) toast.success(`Imported ${r.sport}`);
+                    else toast.error(r.error);
+                  }}
+                >
+                  Import paste
+                </Button>
+              </div>
+              <textarea
+                className="mt-2 min-h-20 w-full rounded-2xl comic-border bg-white px-3 py-2 font-mono text-[10px] outline-none focus:ring-2 focus:ring-sky"
+                value={handoff}
+                onChange={(e) => setHandoff(e.target.value)}
+                placeholder="Paste league export JSON here…"
+              />
             </section>
           )}
 

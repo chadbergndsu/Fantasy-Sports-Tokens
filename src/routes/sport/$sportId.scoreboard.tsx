@@ -162,12 +162,14 @@ function HrScoreboard() {
 function ClassicScoreboard({ sport }: { sport: "nfl" | "cfb" }) {
   const league = useFantasyStore((s) => s.leagues[sport]);
   const tick = useFantasyStore((s) => s.tickLiveScoreboard);
+  const scoreNflWeekLive = useFantasyStore((s) => s.scoreNflWeekLive);
   const path = `/sport/${sport}/scoreboard`;
   const meta = SPORTS[sport];
   const standings = computeStandings(league);
   const matchups = weekMatchups(league, league.currentWeek);
 
   useEffect(() => {
+    if (sport === "nfl") return; // NFL uses explicit Sleeper pull
     const id = window.setInterval(() => {
       tick(sport);
     }, 15000);
@@ -183,20 +185,39 @@ function ClassicScoreboard({ sport }: { sport: "nfl" | "cfb" }) {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-3xl comic-border comic-shadow bg-gradient-to-r from-coral-soft to-sky/40 p-3">
         <div>
-          <p className="font-display text-sm font-bold">Beat-Yahoo scoreboard</p>
+          <p className="font-display text-sm font-bold">
+            {sport === "nfl" ? "Sleeper stats → Beacon PPR" : "Beat-Yahoo scoreboard"}
+          </p>
           <p className="text-xs font-semibold text-ink-muted">
-            Live progress bars, projected finals, and win probability — not just a number dump.
+            {sport === "nfl"
+              ? "Free public stats, scored with our full PPR rules (we own the league)."
+              : "Live progress bars, projected finals, and win probability — not just a number dump."}
           </p>
         </div>
-        <Button
-          type="button"
-          onClick={() => {
-            tick(sport);
-            toast.message("Scores advanced");
-          }}
-        >
-          Refresh live
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {sport === "nfl" && (
+            <Button
+              type="button"
+              onClick={async () => {
+                const r = await scoreNflWeekLive({ week: league.currentWeek });
+                if (r.ok) toast.success(`Week ${league.currentWeek} scored (${r.source})`);
+                else toast.error(r.error ?? "Live score failed");
+              }}
+            >
+              Score from Sleeper
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              tick(sport);
+              toast.message("Sim scores advanced");
+            }}
+          >
+            {sport === "nfl" ? "Tick sim" : "Refresh live"}
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-3">

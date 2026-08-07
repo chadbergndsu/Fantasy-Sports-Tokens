@@ -24,6 +24,7 @@ function DraftPage() {
   const startLiveDraft = useFantasyStore((s) => s.startLiveDraft);
   const draftTick = useFantasyStore((s) => s.draftTick);
   const makeDraftPick = useFantasyStore((s) => s.makeDraftPick);
+  const claimTeam = useFantasyStore((s) => s.claimTeam);
   const path = `/sport/${sport}/draft`;
   const meta = SPORTS[sport];
 
@@ -69,10 +70,11 @@ function DraftPage() {
               {league.draft.status === "live" ? (
                 <>
                   <p className="font-display text-2xl font-bold">
-                    On the clock: {clockTeam?.name ?? "—"}
+                    Pass the phone → {clockTeam?.ownerName ?? clockTeam?.name ?? "—"}
                   </p>
                   <p className="text-sm font-bold text-ink-muted">
-                    {clockTeam?.isUser ? "Your pick!" : "CPU picking…"} · Pick #
+                    {clockTeam?.name}
+                    {clockTeam?.isUser ? " · your seat" : " · claim seat below if it's you"} · Pick #
                     {league.draft.pickIndex + 1} / {league.draft.pickQueue.length}
                   </p>
                 </>
@@ -112,6 +114,32 @@ function DraftPage() {
               {league.draft.status === "live" ? "Restart draft" : "Start live draft"}
             </Button>
           </div>
+
+          {(sport === "nfl" || sport === "cfb") && league.draft.status !== "complete" && (
+            <section className="mb-4 rounded-3xl comic-border comic-shadow bg-sky/20 p-4">
+              <p className="font-display text-sm font-bold">Pass-the-phone seats</p>
+              <p className="text-xs font-semibold text-ink-muted">
+                Fellowship hall draft: when it&apos;s your turn, tap your team so picks land on your roster.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {league.teams.map((t) => (
+                  <Button
+                    key={t.id}
+                    size="sm"
+                    type="button"
+                    variant={t.isUser ? "default" : t.id === clockTeamId ? "sky" : "outline"}
+                    onClick={() => {
+                      const r = claimTeam(sport, t.id);
+                      if (r.ok) toast.success(`${t.name} — you're on the clock seat`);
+                      else toast.error(r.error);
+                    }}
+                  >
+                    {t.ownerName}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {league.draft.status === "live" && (
             <section className="mb-5">

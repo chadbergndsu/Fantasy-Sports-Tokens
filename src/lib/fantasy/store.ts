@@ -14,6 +14,14 @@ import {
   weekForDate,
 } from "./season";
 import {
+  applyNflWeekStats,
+  resolveNflWeekStats,
+} from "./nfl-live";
+import {
+  parseLeagueExport,
+  serializeLeagueExport,
+} from "./sync";
+import {
   applyOptimizedRoster,
   canSwapRosterSlots,
   optimizedLineup,
@@ -100,6 +108,17 @@ interface FantasyActions {
     sport: SportId,
     teamId: string,
   ) => { ok: boolean; error?: string };
+  /** Pull Sleeper weekly stats → our PPR onto NFL matchups. */
+  scoreNflWeekLive: (opts?: {
+    week?: number;
+    markComplete?: boolean;
+  }) => Promise<{ ok: boolean; error?: string; source?: string; note?: string }>;
+  /** Serialize joined league for phone handoff. */
+  exportLeagueJson: (sport: SportId) => { ok: boolean; json?: string; error?: string };
+  /** Replace sport league from export JSON. */
+  importLeagueJson: (
+    raw: string,
+  ) => { ok: boolean; error?: string; sport?: SportId };
   toggleLineupsLocked: (sport: SportId) => void;
   setCommissionerNote: (sport: SportId, note: string) => void;
   tickLiveScoreboard: (sport: SportId) => void;
@@ -775,6 +794,97 @@ export const useFantasyStore = create<FantasyStore>()(
           }),
         }));
         return { ok: true };
+      },
+
+      scoreNflWeekLive: async (opts) => {
+        const sport: SportId = "nfl";
+        const L = get().leagues[sport];
+        if (!L.joined) return { ok: false, error: "Join NFL first." };
+        const week = opts?.week ?? L.currentWeek;
+        try {
+          const bundle = await resolveNflWeekStats({ week });
+          if (Object.keys(bundle.bySleeperId).length === 0) {
+            return {
+              ok: false,
+              error: "No Sleeper stats yet for that week.",
+              source: bundle.source,
+              note: "Preseason or empty week — try after kickoff, or load mid-season demo.",
+            };
+          }
+          const applied = applyNflWeekStats(L, bundle, week, {
+            markComplete: opts?.markComplete ?? false,
+            liveProgress: opts?.markComplete ? 100 : 88,
+          });
+          set((s) => ({
+            leagues: patchLeague(s.leagues, sport, {
+              ...applied.league,
+              activity: [
+                {
+                  id: `act-nfl-live-${Date.now()}`,
+                  sport,
+                  kind: "score" as const,
+                  title: `Week ${week} scored from Sleeper`,
+                  body: `${applied.scoredPlayers} players with points · ${bundle.season} ${bundle.seasonType} · our PPR`,
+                  at: new Date().toISOString(),
+                  href: `/sport/${sport}/scoreboard`,
+                },
+                ...applied.league.activity,
+              ],
+            }),
+            notifications: [
+              {
+                id: `n-nfl-live-${Date.now()}`,
+                sport,
+                title: `NFL Week ${week} live scores`,
+                body: applied.note ?? `Source: Sleeper ${bundle.season} W${week}`,
+                at: new Date().toISOString(),
+                read: false,
+                href: `/sport/${sport}/scoreboard`,
+              },
+              ...s.notifications,
+            ].slice(0, MAX_NOTIFICATIONS),
+          }));
+          return {
+            ok: true,
+            source: `sleeper:${bundle.season}:w${week}`,
+            note: applied.note,
+          };
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "Live score failed";
+          return { ok: false, error: msg };
+        }
+      },
+
+      exportLeagueJson: (sport) => {
+        const L = get().leagues[sport];
+        if (!L.joined) return { ok: false, error: "Join the league first." };
+        return { ok: true, json: serializeLeagueExport(L) };
+      },
+
+      importLeagueJson: (raw) => {
+        const parsed = parseLeagueExport(raw);
+        if (!parsed.ok) return { ok: false, error: parsed.error };
+        const { sport, league } = parsed.payload;
+        set((s) => ({
+          leagues: {
+            ...s.leagues,
+            [sport]: { ...league, joined: true },
+          },
+          lastSport: sport,
+          notifications: [
+            {
+              id: `n-import-${Date.now()}`,
+              sport,
+              title: `Imported ${league.name}`,
+              body: `Handoff from ${parsed.payload.exportedAt}`,
+              at: new Date().toISOString(),
+              read: false,
+              href: `/sport/${sport}`,
+            },
+            ...s.notifications,
+          ].slice(0, MAX_NOTIFICATIONS),
+        }));
+        return { ok: true, sport };
       },
 
       toggleLineupsLocked: (sport) => {
