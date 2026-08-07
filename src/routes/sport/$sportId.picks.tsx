@@ -17,6 +17,7 @@ import {
   scoringWindowEndingYesterday,
   type MlbPlayerLiveIntel,
 } from "@/lib/fantasy/mlb-live";
+import { encodeHrPicks, hrShareUrl } from "@/lib/fantasy/hr-share";
 import { cn, formatPoints } from "@/lib/utils";
 
 export const Route = createFileRoute("/sport/$sportId/picks")({
@@ -43,10 +44,13 @@ function HrPicksPage() {
   const refreshHrLive = useFantasyStore((s) => s.refreshHrLive);
   const advanceHrWeek = useFantasyStore((s) => s.advanceHrWeek);
   const setHrWeek = useFantasyStore((s) => s.setHrWeek);
+  const importHrPicks = useFantasyStore((s) => s.importHrPicks);
   const [query, setQuery] = useState("");
   const [intel, setIntel] = useState<Record<string, MlbPlayerLiveIntel>>({});
   const [loadingIntel, setLoadingIntel] = useState(false);
   const [locking, setLocking] = useState(false);
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [importValue, setImportValue] = useState("");
   const window = useMemo(() => scoringWindowEndingYesterday(), []);
 
   const week = hr.currentWeek;
@@ -81,6 +85,60 @@ function HrPicksPage() {
   useEffect(() => {
     if (hr.joined) void loadIntel();
   }, [hr.joined, loadIntel]);
+
+  // Auto-import a buddy's picks when opened via a shared ?hr=<code> link.
+  useEffect(() => {
+    if (typeof globalThis.window === "undefined") return;
+    const search = globalThis.window.location.search;
+    const match = /[?&]hr=([^&#]+)/.exec(search);
+    if (!match?.[1]) return;
+    const res = importHrPicks(match[1]);
+    if (res.ok) {
+      toast.success(
+        `Imported ${res.name}'s ${res.count} pick${res.count === 1 ? "" : "s"} (week ${res.week})`,
+      );
+    } else {
+      toast.error(res.error ?? "Could not import buddy picks");
+    }
+    const url = new URL(globalThis.window.location.href);
+    url.searchParams.delete("hr");
+    globalThis.window.history.replaceState({}, "", url.toString());
+  }, [importHrPicks]);
+
+  const shareMyPicks = useCallback(async () => {
+    const code = encodeHrPicks({
+      week,
+      side,
+      name: hr.sides[side].displayName,
+      picks: weekPicks(hr.sides[side], week),
+    });
+    setShareCode(code);
+    const origin =
+      typeof globalThis.window !== "undefined"
+        ? globalThis.window.location.origin
+        : "";
+    const url = hrShareUrl(origin, code);
+    try {
+      await globalThis.navigator?.clipboard?.writeText(url);
+      toast.success("Link copied — text it to your buddy");
+    } catch {
+      toast.message("Copy the code below and send it to your buddy");
+    }
+  }, [hr.sides, side, week]);
+
+  const importBuddyPicks = useCallback(() => {
+    const value = importValue.trim();
+    if (!value) return;
+    const res = importHrPicks(value);
+    if (res.ok) {
+      setImportValue("");
+      toast.success(
+        `Imported ${res.name}'s ${res.count} pick${res.count === 1 ? "" : "s"} (week ${res.week})`,
+      );
+    } else {
+      toast.error(res.error ?? "Could not import buddy picks");
+    }
+  }, [importValue, importHrPicks]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -202,6 +260,25 @@ function HrPicksPage() {
           })}
         </ul>
 
+        {!status.locked && myPicks.length === HR_PICKS_PER_WEEK && (
+          <div className="mt-3 rounded-2xl bg-white/70 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" onClick={() => void shareMyPicks()}>
+                Share my 3 picks
+              </Button>
+              <span className="text-xs font-semibold text-ink-muted">
+                Send the link so {me.displayName === "Chad" ? "John" : "Chad"} can
+                pick on their own phone.
+              </span>
+            </div>
+            {shareCode && (
+              <p className="mt-2 break-all rounded-xl bg-ink/90 px-3 py-2 font-mono text-[11px] font-bold text-cream">
+                {shareCode}
+              </p>
+            )}
+          </div>
+        )}
+
         {status.locked && result ? (
           <div className="mt-3 rounded-2xl bg-white/80 px-3 py-2 text-sm font-bold">
             Week locked · {hr.sides.chad.displayName} {result.chadTotal} HR —{" "}
@@ -320,6 +397,35 @@ function HrPicksPage() {
             : " (hidden until lock)"}
         </p>
       )}
+
+      <div className="mb-4 rounded-2xl comic-border bg-sky/10 px-3 py-3">
+        <p className="text-[10px] font-bold uppercase text-ink-muted">
+          Play across two phones
+        </p>
+        <p className="mt-0.5 text-xs font-semibold text-ink-muted">
+          Paste the code or link your buddy sent to import their 3 picks.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input
+            className="min-w-0 flex-1 rounded-2xl comic-border bg-white px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-sky"
+            placeholder="Paste buddy's code or link…"
+            value={importValue}
+            onChange={(e) => setImportValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") importBuddyPicks();
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={!importValue.trim()}
+            onClick={importBuddyPicks}
+          >
+            Import picks
+          </Button>
+        </div>
+      </div>
 
       <input
         className="mb-3 w-full rounded-2xl comic-border bg-white px-4 py-2 text-sm font-bold outline-none focus:ring-2 focus:ring-sky"
