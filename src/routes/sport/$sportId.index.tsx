@@ -106,9 +106,12 @@ function HrHome() {
           </Link>
         </Button>
         <Button asChild variant="outline">
-          <Link to="/play/mlb">Switch Chad / John</Link>
+          <Link to="/twin">3D digital twin</Link>
         </Button>
         <Button asChild variant="outline">
+          <Link to="/play/mlb">Switch Chad / John</Link>
+        </Button>
+        <Button asChild variant="outline" className="col-span-2">
           <Link to="/sport/$sportId/fellowship" params={{ sportId: "mlb" }}>
             Fellowship chat
           </Link>

@@ -41,6 +41,7 @@ Also included:
 - **Playoff / Lighthouse Cup cut** (top 6)
 - **Weekly Bible story recaps**
 - **Trophy hall**, **league charter**, **notifications**
+- **3D digital twin** (`/twin`) — live Three.js mirror of HR towers + sport standings pads
 
 ## Place-based cartoon icons
 
@@ -59,6 +60,7 @@ Same manager face; **gear upgrades by standings place** (per sport):
 - TanStack Start / Router
 - Tailwind CSS v4
 - Zustand + persist (`lighthouse-fantasy-v6`)
+- Three.js + React Three Fiber (Beacon digital twin)
 - lucide-react + sonner
 
 ## Open-source DNA (not the usual clone stack)
@@ -72,6 +74,7 @@ Ideas Yahoo/ESPN ignore — ported as **portable TypeScript** we own:
 | **MLB Stats API** (`statsapi.mlb.com`) — free, no key | Real game slate next to fantasy board | MLB **Live** scoreboard |
 | **boardgame.io** patterns | Pure move functions for draft / lineup swaps (state machines without the full engine) | `draft-live`, roster swaps |
 | Local-first (Zustand persist) | Church Wi‑Fi / guest demos work offline | Whole app |
+| **Three.js / R3F** | 3D digital twin of Beacon League state | `/twin` · `src/lib/fantasy/twin.ts` |
 
 Intentionally **not** bolted to Sleeper/Yahoo OAuth as the core — own the league data model; optional live sports feeds only enrich.
 
@@ -102,9 +105,9 @@ npm run build
 ## Architecture
 
 ```
-src/lib/fantasy/     types, seed sim, standings, rank icons, store
-src/routes/          hub, settings, sport signup + standings/matchups/roster
-src/components/      AppShell, RankAvatar, SportCard, UI
+src/lib/fantasy/     types, seed sim, standings, twin model, store
+src/routes/          hub, twin, settings, sport signup + standings/matchups/roster
+src/components/      AppShell, RankAvatar, Twin canvas, SportCard, UI
 ```
 
 Demo scores are deterministic pseudo-sims for offline guest play. Reset anytime in **Settings**.

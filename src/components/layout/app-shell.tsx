@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { CHURCH, APP } from "@/lib/fantasy/brand";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { cn } from "@/lib/utils";
-import { Bell, BookOpen, Home, Settings, Trophy } from "lucide-react";
+import { Bell, BookOpen, Box, Home, Settings, Trophy } from "lucide-react";
 
 const nav = [
   { to: "/", label: "Sports", icon: Home },
+  { to: "/twin", label: "Twin", icon: Box },
   { to: "/trophies", label: "Cups", icon: Trophy },
   { to: "/rules", label: "Rules", icon: BookOpen },
   { to: "/settings", label: "Settings", icon: Settings },
