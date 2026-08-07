@@ -1,13 +1,18 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeagueNav } from "@/components/fantasy/league-nav";
+import { WeekMatchupStrip } from "@/components/fantasy/week-matchup-strip";
 import { Button } from "@/components/ui/button";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { isSportId, SPORTS } from "@/lib/fantasy/sports";
 import { footballSeasonReady } from "@/lib/fantasy/ready";
-import { NFL_2026, CFB_2026 } from "@/lib/fantasy/season";
+import {
+  NFL_2026,
+  CFB_2026,
+  lockCountdownBlurb,
+} from "@/lib/fantasy/season";
 import { roomEnabled } from "@/lib/fantasy/room-protocol";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +32,7 @@ function ReadyPage() {
   const syncWeekFromCalendar = useFantasyStore((s) => s.syncWeekFromCalendar);
   const startSeason = useFantasyStore((s) => s.startSeason);
   const joinLeague = useFantasyStore((s) => s.joinLeague);
+  const applyCalendarLock = useFantasyStore((s) => s.applyCalendarLock);
   const path = `/sport/${sport}/ready`;
   const meta = SPORTS[sport];
   const cal = sport === "nfl" ? NFL_2026 : CFB_2026;
@@ -34,6 +40,14 @@ function ReadyPage() {
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(league.teams.map((t) => [t.id, t.ownerName])),
   );
+
+  useEffect(() => {
+    if (!league.joined) return;
+    const r = applyCalendarLock(sport);
+    if (r.ok && r.applied) {
+      toast.message("Lineups auto-locked for kickoff window");
+    }
+  }, [league.joined, league.currentWeek, sport, applyCalendarLock]);
 
   if (!isSportId(sportId) || sportId === "mlb") return null;
 
@@ -122,6 +136,20 @@ function ReadyPage() {
               ))}
             </ul>
           </section>
+
+          {league.draft.status === "complete" && (
+            <div className="mb-4 space-y-3">
+              <p className="rounded-2xl comic-border bg-white px-3 py-2 text-sm font-bold">
+                {lockCountdownBlurb(sport, league.currentWeek)}
+                {league.lineupsLocked ? " · locked" : ""}
+              </p>
+              <WeekMatchupStrip
+                sport={sport}
+                league={league}
+                week={league.currentWeek}
+              />
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <Button asChild>

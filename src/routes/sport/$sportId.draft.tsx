@@ -10,6 +10,7 @@ import { onTheClockTeamId } from "@/lib/fantasy/draft-live";
 import { allPlayers } from "@/lib/fantasy/seed";
 import { useBeaconRoom } from "@/lib/fantasy/use-beacon-room";
 import { makeRoomId } from "@/lib/fantasy/room-protocol";
+import { DraftBoardPreview } from "@/components/fantasy/draft-board-preview";
 import type { League } from "@/lib/fantasy/types";
 import { cn, formatPoints } from "@/lib/utils";
 
@@ -202,6 +203,15 @@ function DraftPage() {
               {league.draft.status === "live" ? "Restart draft" : "Start live draft"}
             </Button>
           </div>
+
+          {(sport === "nfl" || sport === "cfb") && (
+            <DraftBoardPreview
+              sport={sport}
+              teams={league.teams}
+              draft={league.draft}
+              maxRounds={league.draft.status === "complete" ? 2 : 4}
+            />
+          )}
 
           {(sport === "nfl" || sport === "cfb") && league.draft.status !== "complete" && (
             <section className="mb-4 rounded-3xl comic-border comic-shadow bg-sky/20 p-4">

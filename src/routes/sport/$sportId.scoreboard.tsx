@@ -5,12 +5,14 @@ import { AppShell } from "@/components/layout/app-shell";
 import { LeagueNav } from "@/components/fantasy/league-nav";
 import { LiveMatchupCard } from "@/components/fantasy/live-matchup-card";
 import { MlbSlateCard } from "@/components/fantasy/mlb-slate";
+import { FootballSlateCard } from "@/components/fantasy/football-slate";
 import { Button } from "@/components/ui/button";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { isSportId, SPORTS } from "@/lib/fantasy/sports";
 import { computeStandings, weekMatchups } from "@/lib/fantasy/logic";
 import { enrichMatchup } from "@/lib/fantasy/live";
 import { hrHitterPool, weekPicks, weekStatus } from "@/lib/fantasy/hr-derby";
+import { lockCountdownBlurb } from "@/lib/fantasy/season";
 
 export const Route = createFileRoute("/sport/$sportId/scoreboard")({
   beforeLoad: ({ params }) => {
@@ -163,35 +165,49 @@ function ClassicScoreboard({ sport }: { sport: "nfl" | "cfb" }) {
   const league = useFantasyStore((s) => s.leagues[sport]);
   const tick = useFantasyStore((s) => s.tickLiveScoreboard);
   const scoreNflWeekLive = useFantasyStore((s) => s.scoreNflWeekLive);
+  const scoreCfbWeekProjections = useFantasyStore((s) => s.scoreCfbWeekProjections);
+  const applyCalendarLock = useFantasyStore((s) => s.applyCalendarLock);
   const path = `/sport/${sport}/scoreboard`;
   const meta = SPORTS[sport];
   const standings = computeStandings(league);
   const matchups = weekMatchups(league, league.currentWeek);
 
   useEffect(() => {
-    if (sport === "nfl") return; // NFL uses explicit Sleeper pull
+    if (sport === "nfl") return;
     const id = window.setInterval(() => {
       tick(sport);
     }, 15000);
     return () => window.clearInterval(id);
   }, [sport, tick]);
 
+  useEffect(() => {
+    if (!league.joined) return;
+    const r = applyCalendarLock(sport);
+    if (r.ok && r.applied) {
+      toast.message("Lineups auto-locked for kickoff window");
+    }
+  }, [league.joined, league.currentWeek, sport, applyCalendarLock]);
+
   return (
     <AppShell
       title="Live scores"
-      subtitle={`${meta.emoji} Week ${league.currentWeek} · win prob · Yahoo can't hug this hard`}
+      subtitle={`${meta.emoji} Week ${league.currentWeek} · ${lockCountdownBlurb(sport, league.currentWeek)}`}
     >
       <LeagueNav sport={sport} path={path} />
+
+      <FootballSlateCard kind={sport} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-3xl comic-border comic-shadow bg-gradient-to-r from-coral-soft to-sky/40 p-3">
         <div>
           <p className="font-display text-sm font-bold">
-            {sport === "nfl" ? "Sleeper stats → Beacon PPR" : "Beat-Yahoo scoreboard"}
+            {sport === "nfl"
+              ? "Sleeper stats → Beacon PPR"
+              : "CFB projections + ESPN slate"}
           </p>
           <p className="text-xs font-semibold text-ink-muted">
             {sport === "nfl"
               ? "Free public stats, scored with our full PPR rules (we own the league)."
-              : "Live progress bars, projected finals, and win probability — not just a number dump."}
+              : "No free CFB box-score API yet — score from projections; watch the ESPN slate."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -207,6 +223,18 @@ function ClassicScoreboard({ sport }: { sport: "nfl" | "cfb" }) {
               Score from Sleeper
             </Button>
           )}
+          {sport === "cfb" && (
+            <Button
+              type="button"
+              onClick={() => {
+                const r = scoreCfbWeekProjections({ week: league.currentWeek });
+                if (r.ok) toast.success(`Week ${league.currentWeek} projection scored`);
+                else toast.error(r.error ?? "Score failed");
+              }}
+            >
+              Score projections
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -215,7 +243,7 @@ function ClassicScoreboard({ sport }: { sport: "nfl" | "cfb" }) {
               toast.message("Sim scores advanced");
             }}
           >
-            {sport === "nfl" ? "Tick sim" : "Refresh live"}
+            Tick sim
           </Button>
         </div>
       </div>

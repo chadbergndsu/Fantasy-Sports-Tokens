@@ -11,12 +11,14 @@ import {
 } from "./seed";
 import {
   footballCalendar,
+  shouldAutoLockLineups,
   weekForDate,
 } from "./season";
 import {
   applyNflWeekStats,
   resolveNflWeekStats,
 } from "./nfl-live";
+import { simPlayerPoints, scoreTeamWeek } from "./logic";
 import {
   parseLeagueExport,
   serializeLeagueExport,
@@ -119,6 +121,14 @@ interface FantasyActions {
     sport: SportId,
     league: League,
   ) => { ok: boolean; error?: string };
+  /** Lock lineups when calendar says kickoff window passed. */
+  applyCalendarLock: (
+    sport: SportId,
+  ) => { ok: boolean; locked: boolean; applied: boolean; error?: string };
+  /** Score CFB week from projections (no free CFB box API like Sleeper). */
+  scoreCfbWeekProjections: (opts?: {
+    week?: number;
+  }) => { ok: boolean; error?: string };
   /** Pull Sleeper weekly stats → our PPR onto NFL matchups. */
   scoreNflWeekLive: (opts?: {
     week?: number;
@@ -834,6 +844,127 @@ export const useFantasyStore = create<FantasyStore>()(
             [sport]: { ...league, joined: true },
           },
           lastSport: sport,
+        }));
+        return { ok: true };
+      },
+
+      applyCalendarLock: (sport) => {
+        if (sport !== "nfl" && sport !== "cfb") {
+          return {
+            ok: false,
+            locked: false,
+            applied: false,
+            error: "Football only",
+          };
+        }
+        const L = get().leagues[sport];
+        if (!L.joined) {
+          return { ok: false, locked: false, applied: false, error: "Join first" };
+        }
+        if (L.draft.status !== "complete") {
+          return { ok: true, locked: false, applied: false };
+        }
+        const should = shouldAutoLockLineups(sport, L.currentWeek);
+        if (!should) {
+          return { ok: true, locked: L.lineupsLocked, applied: false };
+        }
+        if (L.lineupsLocked) {
+          return { ok: true, locked: true, applied: false };
+        }
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, {
+            lineupsLocked: true,
+            activity: [
+              {
+                id: `act-autolock-${Date.now()}`,
+                sport,
+                kind: "commissioner" as const,
+                title: "Lineups auto-locked",
+                body: `Calendar lock window hit for Week ${L.currentWeek}.`,
+                at: new Date().toISOString(),
+                href: `/sport/${sport}/roster`,
+              },
+              ...L.activity,
+            ],
+          }),
+          notifications: [
+            {
+              id: `n-autolock-${Date.now()}`,
+              sport,
+              title: "Lineups locked for kickoff",
+              body: `Week ${L.currentWeek} starters are frozen.`,
+              at: new Date().toISOString(),
+              read: false,
+              href: `/sport/${sport}/roster`,
+            },
+            ...s.notifications,
+          ].slice(0, MAX_NOTIFICATIONS),
+        }));
+        return { ok: true, locked: true, applied: true };
+      },
+
+      scoreCfbWeekProjections: (opts) => {
+        const sport: SportId = "cfb";
+        const L = get().leagues[sport];
+        if (!L.joined) return { ok: false, error: "Join CFB first." };
+        if (L.draft.status !== "complete") {
+          return { ok: false, error: "Finish the draft first." };
+        }
+        const week = opts?.week ?? L.currentWeek;
+        const pmap = playerMap(sport);
+        const teamsById = new Map(L.teams.map((t) => [t.id, t]));
+        const matchups = L.matchups.map((m) => {
+          if (m.week !== week) return m;
+          const scoreSide = (teamId: string) => {
+            const team = teamsById.get(teamId)!;
+            const pts = new Map<string, number>();
+            const playerPoints: Record<string, number> = {};
+            for (const s of team.roster) {
+              if (!s.playerId) continue;
+              const p = pmap.get(s.playerId);
+              const v = p
+                ? simPlayerPoints(p.projection, week, p.id)
+                : 0;
+              pts.set(s.playerId, v);
+              playerPoints[s.playerId] = v;
+            }
+            const starters = new Set(
+              team.roster.filter((x) => x.slot !== "BN").map((x) => x.slot),
+            );
+            return {
+              points: scoreTeamWeek(team, pts, starters),
+              playerPoints,
+            };
+          };
+          const home = scoreSide(m.home.teamId);
+          const away = scoreSide(m.away.teamId);
+          return {
+            ...m,
+            complete: false,
+            settled: false,
+            liveProgress: 70,
+            gamesLive: 2,
+            gamesTotal: 8,
+            home: { ...m.home, ...home },
+            away: { ...m.away, ...away },
+          };
+        });
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, {
+            matchups,
+            activity: [
+              {
+                id: `act-cfb-proj-${Date.now()}`,
+                sport,
+                kind: "score" as const,
+                title: `Week ${week} projection score`,
+                body: "CFB uses projection sim until a free box-score feed is wired.",
+                at: new Date().toISOString(),
+                href: `/sport/${sport}/scoreboard`,
+              },
+              ...L.activity,
+            ],
+          }),
         }));
         return { ok: true };
       },

@@ -21,8 +21,8 @@ Invite codes: `BEACON-NFL` · `BEACON-CFB` · `BEACON-HR` (summer HR derby).
 4. Optional: set a Commissioner PIN (device-local soft gate).
 5. **Draft** → Join room `nfl-hall` if PartyKit host is configured; otherwise pass-the-phone seats.
 6. Start live snake draft (30s clock, CPU fills empty seats).
-7. After draft → phase `regular`. Confirm Week 1 matchups.
-8. Sunday kickoffs: lock lineups from Commissioner before 1 PM ET.
+7. After draft → phase `regular`. Confirm Week 1 matchups on Ready + Scoreboard.
+8. Lineups auto-lock when the weekly calendar window hits (NFL Sun 1 PM ET demo; CFB Sat noon ET). Commish can still toggle manually.
 
 ## Multi-phone room (PartyKit)
 
@@ -40,21 +40,24 @@ Full PPR — see `src/lib/fantasy/scoring.ts` and League charter.
 
 **NFL live:** Scoreboard → **Score from Sleeper** pulls free public weekly box stats (`api.sleeper.app`) and applies **our** PPR rules. Preseason/empty 2026 weeks fall back to the prior season same week for practice.
 
-Offline sim tick remains available for CFB / demos.
+**Football slate:** Scoreboard shows today’s NFL/CFB games from ESPN’s public scoreboard (no key; soft-fails offline). Enrichment only — fantasy points stay on our rules.
+
+**CFB scoring:** No free CFB box-score API like Sleeper yet. Scoreboard → **Score projections** applies projection-based player points for the week; **Tick sim** still works for demos.
 
 ## What is ready vs next
 
 **Ready now**
-- Undrafted Week 1 seed + 2026 calendar
-- Season Ready checklist + manager roster sheet
-- PPR + Sleeper weekly scoring
-- Pass-the-phone draft + PartyKit room (when hosted)
-- League JSON handoff + optional commish PIN
+- Undrafted Week 1 seed + 2026 calendar + weekly auto-lock
+- Season Ready checklist + Week 1 matchup strip after draft
+- Snake draft board preview + pass-the-phone seats
+- PPR + Sleeper weekly scoring (NFL) + CFB projection scoring
+- ESPN public NFL/CFB slate on Scoreboard
+- PartyKit room (when hosted) + league JSON handoff + optional commish PIN
 - Start/reset season, mid-season demo toggle
 
 **Next**
 - Deploy PartyKit host to production Vercel env
-- CFB live feed parity
+- CFB live player feed if a free box-score API appears
 - Hardened auth if the league leaves guest-demo mode
 
 ## Mid-season demo

@@ -12,6 +12,9 @@ export const NFL_2026 = {
   kickoffLabel: "Thu Sep 10, 2026",
   draftNightHint: "Sun Aug 30 · after service · fellowship hall",
   lockHint: "Lineups lock Sunday 1:00 PM ET (demo)",
+  /** Minutes after local Sunday midnight (ET approximated as UTC-4/-5) — use UTC Sunday 17:00 = 1pm ET EDT */
+  weeklyLockUtcDow: 0, // Sunday
+  weeklyLockUtcHour: 17,
 } as const;
 
 export const CFB_2026 = {
@@ -23,6 +26,8 @@ export const CFB_2026 = {
   kickoffLabel: "Sat Aug 29, 2026",
   draftNightHint: "Wed Aug 26 · fellowship hall",
   lockHint: "Lineups lock Saturday 12:00 PM ET (demo)",
+  weeklyLockUtcDow: 6, // Saturday
+  weeklyLockUtcHour: 16,
 } as const;
 
 export type FootballCalendar = typeof NFL_2026 | typeof CFB_2026;
@@ -80,4 +85,56 @@ export function kickoffBlurb(
   }
   const week = weekForDate(cal, now);
   return `Season live · Week ${week} of ${cal.totalWeeks}`;
+}
+
+/**
+ * Next weekly lineup lock instant for the current season week.
+ * Uses calendar week1 + (week-1)*7d, then advances to that week's lock DOW/hour.
+ */
+export function lineupLockAt(
+  calendar: FootballCalendar,
+  week: number,
+): Date {
+  const w = Math.max(1, Math.min(week, calendar.totalWeeks));
+  const weekStart = calendar.week1StartUtc + (w - 1) * WEEK_MS;
+  const d = new Date(weekStart);
+  // Walk forward up to 7 days to hit lock weekday
+  for (let i = 0; i < 8; i++) {
+    const cand = new Date(weekStart + i * 24 * 60 * 60 * 1000);
+    if (cand.getUTCDay() === calendar.weeklyLockUtcDow) {
+      cand.setUTCHours(calendar.weeklyLockUtcHour, 0, 0, 0);
+      if (cand.getTime() < weekStart) {
+        cand.setUTCDate(cand.getUTCDate() + 7);
+      }
+      return cand;
+    }
+  }
+  d.setUTCHours(calendar.weeklyLockUtcHour, 0, 0, 0);
+  return d;
+}
+
+/** True once the weekly lock instant has passed for this week. */
+export function shouldAutoLockLineups(
+  sport: "nfl" | "cfb",
+  week: number,
+  now: Date = new Date(),
+): boolean {
+  const cal = footballCalendar(sport);
+  if (now.getTime() < cal.week1StartUtc) return false;
+  return now.getTime() >= lineupLockAt(cal, week).getTime();
+}
+
+export function lockCountdownBlurb(
+  sport: "nfl" | "cfb",
+  week: number,
+  now: Date = new Date(),
+): string {
+  const cal = footballCalendar(sport);
+  const at = lineupLockAt(cal, week);
+  const ms = at.getTime() - now.getTime();
+  if (ms <= 0) return `Lineups should be locked (Week ${week})`;
+  const hrs = Math.ceil(ms / (60 * 60 * 1000));
+  if (hrs < 48) return `Locks in ~${hrs}h · ${cal.lockHint}`;
+  const days = Math.ceil(ms / (24 * 60 * 60 * 1000));
+  return `Locks in ~${days}d · ${cal.lockHint}`;
 }
