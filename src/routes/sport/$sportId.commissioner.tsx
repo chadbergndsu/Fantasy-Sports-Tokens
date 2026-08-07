@@ -12,6 +12,13 @@ import {
   weekForDate,
 } from "@/lib/fantasy/season";
 import { PPR_RULE_BLURB } from "@/lib/fantasy/scoring";
+import {
+  hashCommishPin,
+  readStoredCommishHash,
+  verifyCommishPin,
+  writeStoredCommishHash,
+} from "@/lib/fantasy/commish";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/sport/$sportId/commissioner")({
   beforeLoad: ({ params }) => {
@@ -37,6 +44,8 @@ function CommissionerPage() {
   const importLeagueJson = useFantasyStore((s) => s.importLeagueJson);
   const [note, setNote] = useState(league.commissionerNote ?? "");
   const [handoff, setHandoff] = useState("");
+  const [pin, setPin] = useState("");
+  const [pinHash, setPinHash] = useState<string | null>(() => readStoredCommishHash());
   const path = `/sport/${sport}/commissioner`;
   const meta = SPORTS[sport];
   const isFootball = sport === "nfl" || sport === "cfb";
@@ -74,6 +83,10 @@ function CommissionerPage() {
                   size="sm"
                   type="button"
                   onClick={() => {
+                    if (!verifyCommishPin(pin, pinHash)) {
+                      toast.error("Commissioner PIN required");
+                      return;
+                    }
                     const r = startSeason(sport);
                     if (r.ok) toast.success("2026 preseason ready — undrafted Week 1");
                     else toast.error(r.error);
@@ -101,6 +114,10 @@ function CommissionerPage() {
                   variant="outline"
                   type="button"
                   onClick={() => {
+                    if (!verifyCommishPin(pin, pinHash)) {
+                      toast.error("Commissioner PIN required");
+                      return;
+                    }
                     const r = loadMidseasonDemo(sport);
                     if (r.ok) toast.message("Mid-season demo loaded (not real season)");
                     else toast.error(r.error);
@@ -111,6 +128,11 @@ function CommissionerPage() {
                 <Button asChild size="sm" variant="outline">
                   <Link to="/sport/$sportId/draft" params={{ sportId: sport }}>
                     Open draft
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/sport/$sportId/ready" params={{ sportId: sport }}>
+                    Ready checklist
                   </Link>
                 </Button>
                 {sport === "nfl" && (
@@ -129,6 +151,62 @@ function CommissionerPage() {
                     Score week from Sleeper
                   </Button>
                 )}
+              </div>
+            </section>
+          )}
+
+          {isFootball && (
+            <section className="rounded-3xl comic-border comic-shadow bg-white p-4">
+              <p className="font-display text-sm font-bold">Commissioner PIN</p>
+              <p className="text-xs font-semibold text-ink-muted">
+                Optional soft gate for reset/demo. Unset = open (guest demo). Device-local only.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  className="w-28 rounded-xl comic-border bg-cream px-2 py-1.5 text-sm font-bold outline-none"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="PIN"
+                />
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    if (pin.trim().length < 4) {
+                      toast.error("Use 4+ digits");
+                      return;
+                    }
+                    const h = hashCommishPin(pin);
+                    writeStoredCommishHash(h);
+                    setPinHash(h);
+                    toast.success("PIN saved on this device");
+                  }}
+                >
+                  Set PIN
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    writeStoredCommishHash(null);
+                    setPinHash(null);
+                    setPin("");
+                    toast.message("PIN cleared — ops unlocked");
+                  }}
+                >
+                  Clear PIN
+                </Button>
+                <span
+                  className={cn(
+                    "self-center text-xs font-bold",
+                    pinHash ? "text-coral" : "text-ink-muted",
+                  )}
+                >
+                  {pinHash ? "PIN active" : "No PIN"}
+                </span>
               </div>
             </section>
           )}

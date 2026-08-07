@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 const standardRows = [
   [
     { suffix: "", label: "Home" },
+    { suffix: "/ready", label: "Ready" },
     { suffix: "/scoreboard", label: "Live" },
     { suffix: "/standings", label: "Standings" },
     { suffix: "/matchups", label: "Matchups" },

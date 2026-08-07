@@ -108,6 +108,17 @@ interface FantasyActions {
     sport: SportId,
     teamId: string,
   ) => { ok: boolean; error?: string };
+  /** Rename a manager seat for draft night roster sheet. */
+  setTeamOwner: (
+    sport: SportId,
+    teamId: string,
+    ownerName: string,
+  ) => { ok: boolean; error?: string };
+  /** Apply league snapshot from live room (remote peer / host). */
+  applyRemoteLeague: (
+    sport: SportId,
+    league: League,
+  ) => { ok: boolean; error?: string };
   /** Pull Sleeper weekly stats → our PPR onto NFL matchups. */
   scoreNflWeekLive: (opts?: {
     week?: number;
@@ -792,6 +803,37 @@ export const useFantasyStore = create<FantasyStore>()(
               ...L.activity,
             ],
           }),
+        }));
+        return { ok: true };
+      },
+
+      setTeamOwner: (sport, teamId, ownerName) => {
+        const L = get().leagues[sport];
+        if (!L.joined) return { ok: false, error: "Join the league first." };
+        const name = ownerName.trim().slice(0, 40);
+        if (!name) return { ok: false, error: "Name required" };
+        const teams = L.teams.map((t) =>
+          t.id === teamId ? { ...t, ownerName: name } : t,
+        );
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, { teams }),
+        }));
+        return { ok: true };
+      },
+
+      applyRemoteLeague: (sport, league) => {
+        if (league.sport !== sport) {
+          return { ok: false, error: "Sport mismatch" };
+        }
+        if (!Array.isArray(league.teams) || !Array.isArray(league.matchups)) {
+          return { ok: false, error: "Invalid league" };
+        }
+        set((s) => ({
+          leagues: {
+            ...s.leagues,
+            [sport]: { ...league, joined: true },
+          },
+          lastSport: sport,
         }));
         return { ok: true };
       },

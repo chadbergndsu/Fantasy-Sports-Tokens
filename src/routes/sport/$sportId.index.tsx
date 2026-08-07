@@ -208,6 +208,11 @@ function ClassicSportHome({ sport }: { sport: "nfl" | "cfb" }) {
               </Link>
             </Button>
             <Button asChild size="sm" variant="secondary">
+              <Link to="/sport/$sportId/ready" params={{ sportId: sport }}>
+                Ready checklist
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
               <Link to="/sport/$sportId/commissioner" params={{ sportId: sport }}>
                 Commish tools
               </Link>
