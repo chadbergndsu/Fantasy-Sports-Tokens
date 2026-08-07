@@ -16,6 +16,13 @@ describe("nfl sleeper mapping", () => {
     assert.equal(sleeperIdForSeed("n1"), "4984");
   });
 
+  it("maps every seed id n1–n200", () => {
+    for (let i = 1; i <= 200; i++) {
+      const id = `n${i}`;
+      assert.ok(NFL_SLEEPER_IDS[id], `missing Sleeper map for ${id}`);
+    }
+  });
+
   it("maps a BUF DST", () => {
     const buf = Object.entries(NFL_SLEEPER_IDS).find(([, v]) => v === "BUF");
     assert.ok(buf, "expected a BUF defense mapping");

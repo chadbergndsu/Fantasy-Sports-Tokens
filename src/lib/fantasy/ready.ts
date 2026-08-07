@@ -1,12 +1,13 @@
 /**
  * Season kickoff readiness — pure checklist for NFL/CFB fellowship prep.
  */
-import type { League } from "./types";
+import type { League, Team } from "./types";
 import {
   daysUntilKickoff,
   footballCalendar,
   kickoffBlurb,
 } from "./season";
+import { SEED_OWNER_NAMES } from "./seed";
 
 export type ReadyItem = {
   id: string;
@@ -14,6 +15,32 @@ export type ReadyItem = {
   done: boolean;
   hint: string;
 };
+
+const SEED_OWNERS = new Set<string>(SEED_OWNER_NAMES);
+
+/** Manager names that count as customized for draft night. */
+export function isCustomManagerName(name: string): boolean {
+  const n = name.trim();
+  if (!n) return false;
+  if (n === "You" || n.startsWith("Manager")) return false;
+  if (SEED_OWNERS.has(n)) return false;
+  return true;
+}
+
+export function countNamedManagers(teams: Team[]): number {
+  return teams.filter((t) => isCustomManagerName(t.ownerName)).length;
+}
+
+/** Empty starter slots across all teams (BN ignored). */
+export function countEmptyStarters(teams: Team[]): number {
+  let n = 0;
+  for (const t of teams) {
+    for (const s of t.roster) {
+      if (s.slot !== "BN" && !s.playerId) n += 1;
+    }
+  }
+  return n;
+}
 
 export function footballSeasonReady(
   league: League,
@@ -23,13 +50,12 @@ export function footballSeasonReady(
     return { items: [], score: 0, blurb: "Football only" };
   }
   const cal = footballCalendar(league.sport);
-  const namedManagers = league.teams.filter(
-    (t) => t.ownerName && t.ownerName !== "You" && !t.ownerName.startsWith("Manager"),
-  ).length;
+  const namedManagers = countNamedManagers(league.teams);
   const drafted = league.draft.status === "complete";
   const drafting = league.draft.status === "live";
   const undrafted = league.phase === "preseason" || league.draft.status === "idle";
   const days = daysUntilKickoff(cal, now);
+  const emptyStarters = drafted ? countEmptyStarters(league.teams) : 0;
 
   const items: ReadyItem[] = [
     {
@@ -42,7 +68,7 @@ export function footballSeasonReady(
       id: "managers",
       label: "Managers named (8+ seats)",
       done: namedManagers >= 8,
-      hint: `${namedManagers}/10 named — edit on Ready / Commish`,
+      hint: `${namedManagers}/10 named — replace seed demo names on Ready`,
     },
     {
       id: "draft",
@@ -75,6 +101,16 @@ export function footballSeasonReady(
         ? league.lineupsLocked
           ? "Unlock so managers can set starters"
           : "Managers can set starters"
+        : "Complete draft first",
+    },
+    {
+      id: "starters",
+      label: drafted ? "Starter slots filled" : "Starters after draft",
+      done: drafted && emptyStarters === 0,
+      hint: drafted
+        ? emptyStarters === 0
+          ? "All starter slots have players"
+          : `${emptyStarters} empty starter slot(s) — open Roster`
         : "Complete draft first",
     },
   ];

@@ -34,6 +34,8 @@ import {
   cpuPickPlayer,
   draftComplete,
   emptyDraft,
+  isHumanDraftSeat,
+  normalizeDraft,
   onTheClockTeamId,
   tryAssignPlayerToRoster,
 } from "./draft-live";
@@ -105,10 +107,18 @@ interface FantasyActions {
   loadMidseasonDemo: (sport: SportId) => { ok: boolean; error?: string };
   /** Sync currentWeek from 2026 calendar (NFL/CFB only). */
   syncWeekFromCalendar: (sport: SportId) => { ok: boolean; error?: string };
-  /** Claim a manager seat for draft night. */
+  /** Claim a manager seat for draft night (preserves Ready roster names). */
   claimTeam: (
     sport: SportId,
     teamId: string,
+  ) => { ok: boolean; error?: string };
+  /** This device holds the live draft clock (device-local). */
+  setDraftClockHost: (sport: SportId, on: boolean) => void;
+  pauseDraft: (sport: SportId) => { ok: boolean; error?: string };
+  resumeDraft: (sport: SportId) => { ok: boolean; error?: string };
+  extendDraftClock: (
+    sport: SportId,
+    seconds?: number,
   ) => { ok: boolean; error?: string };
   /** Rename a manager seat for draft night roster sheet. */
   setTeamOwner: (
@@ -225,6 +235,7 @@ const initial = (): FantasyState => ({
   lastSport: null,
   notifications: welcomeNotes(),
   trophies: seedTrophies(),
+  draftClockHost: { nfl: true, cfb: true },
 });
 
 function movePlayersBetweenTeams(
@@ -383,12 +394,24 @@ function autoPickIfNeeded(league: League, sport: SportId): League {
   const clock = onTheClockTeamId(L.draft);
   if (!clock || L.draft.status !== "live") return L;
   const team = L.teams.find((t) => t.id === clock);
-  if (!team || team.isUser) return L;
+  if (!team || isHumanDraftSeat(L.draft, team)) return L;
   const fa = allPlayers(sport).filter((p) => L.freeAgents.includes(p.id));
   const pick = cpuPickPlayer(fa, team.roster);
   if (!pick) return L;
   const res = applyDraftPick(L, sport, pick.id, true);
   return res.league;
+}
+
+/** Burst through CPU seats only — stop when a human is on the clock. */
+function autoThroughCpu(league: League, sport: SportId, max = 20): League {
+  let L = league;
+  for (let i = 0; i < max; i++) {
+    const clock = onTheClockTeamId(L.draft);
+    const t = L.teams.find((x) => x.id === clock);
+    if (!t || isHumanDraftSeat(L.draft, t) || L.draft.status !== "live") break;
+    L = autoPickIfNeeded(L, sport);
+  }
+  return L;
 }
 
 export const useFantasyStore = create<FantasyStore>()(
@@ -789,29 +812,88 @@ export const useFantasyStore = create<FantasyStore>()(
         const display = get().profile.displayName;
         const teams = L.teams.map((t) => {
           if (t.id === teamId) {
-            return { ...t, isUser: true, ownerName: display };
+            // Keep Ready sheet names — claim only moves the local seat pointer
+            return { ...t, isUser: true };
           }
           if (t.isUser) {
             return { ...t, isUser: false };
           }
           return t;
         });
+        const humanSeatIds = [
+          ...new Set([...(L.draft.humanSeatIds ?? []), teamId]),
+        ];
         set((s) => ({
           leagues: patchLeague(s.leagues, sport, {
             teams,
             userTeamId: teamId,
+            draft: normalizeDraft(
+              { ...L.draft, humanSeatIds },
+              teamId,
+            ),
             activity: [
               {
                 id: `act-claim-${Date.now()}`,
                 sport,
                 kind: "system" as const,
                 title: `${display} claimed ${target.name}`,
-                body: "Manager seat locked for draft night.",
+                body: `Seat for ${target.ownerName} — names stay on the roster sheet.`,
                 at: new Date().toISOString(),
                 href: `/sport/${sport}/teams/${teamId}`,
               },
               ...L.activity,
             ],
+          }),
+        }));
+        return { ok: true };
+      },
+
+      setDraftClockHost: (sport, on) => {
+        if (sport !== "nfl" && sport !== "cfb") return;
+        set((s) => ({
+          draftClockHost: { ...s.draftClockHost, [sport]: on },
+        }));
+      },
+
+      pauseDraft: (sport) => {
+        const L = get().leagues[sport];
+        if (L.draft.status !== "live") {
+          return { ok: false, error: "Draft is not live" };
+        }
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, {
+            draft: { ...L.draft, paused: true },
+          }),
+        }));
+        return { ok: true };
+      },
+
+      resumeDraft: (sport) => {
+        const L = get().leagues[sport];
+        if (L.draft.status !== "live") {
+          return { ok: false, error: "Draft is not live" };
+        }
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, {
+            draft: { ...L.draft, paused: false },
+          }),
+        }));
+        return { ok: true };
+      },
+
+      extendDraftClock: (sport, seconds = 30) => {
+        const L = get().leagues[sport];
+        if (L.draft.status !== "live") {
+          return { ok: false, error: "Draft is not live" };
+        }
+        const add = Math.max(5, Math.min(120, seconds));
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, {
+            draft: {
+              ...L.draft,
+              secondsLeft: L.draft.secondsLeft + add,
+              paused: false,
+            },
           }),
         }));
         return { ok: true };
@@ -838,10 +920,33 @@ export const useFantasyStore = create<FantasyStore>()(
         if (!Array.isArray(league.teams) || !Array.isArray(league.matchups)) {
           return { ok: false, error: "Invalid league" };
         }
+        const local = get().leagues[sport];
+        const localUserId = local.userTeamId;
+        // Preserve this device's seat identity — synced league must not clobber isUser
+        const teams = league.teams.map((t) => ({
+          ...t,
+          isUser: Boolean(localUserId && t.id === localUserId),
+        }));
+        const humanSeatIds = [
+          ...new Set([
+            ...(league.draft.humanSeatIds ?? []),
+            ...(local.draft.humanSeatIds ?? []),
+            ...(localUserId ? [localUserId] : []),
+          ]),
+        ];
         set((s) => ({
           leagues: {
             ...s.leagues,
-            [sport]: { ...league, joined: true },
+            [sport]: {
+              ...league,
+              joined: true,
+              userTeamId: localUserId,
+              teams,
+              draft: normalizeDraft(
+                { ...league.draft, humanSeatIds },
+                localUserId,
+              ),
+            },
           },
           lastSport: sport,
         }));
@@ -1207,6 +1312,14 @@ export const useFantasyStore = create<FantasyStore>()(
             pointsAgainst: 0,
           }));
           const freeAgents = allPlayers(sport).map((p) => p.id);
+          const priorHuman = L.draft.humanSeatIds ?? [];
+          const humanSeatIds = [
+            ...new Set([
+              ...priorHuman,
+              ...(L.userTeamId ? [L.userTeamId] : []),
+              ...teams.filter((t) => t.isUser).map((t) => t.id),
+            ]),
+          ];
           const draft = {
             ...emptyDraft(
               teams.map((t) => t.id),
@@ -1214,6 +1327,8 @@ export const useFantasyStore = create<FantasyStore>()(
             ),
             status: "live" as const,
             secondsLeft: emptyDraft([], rounds).secondsPerPick,
+            humanSeatIds,
+            paused: false,
           };
           const msg: ChatMessage = {
             id: `${sport}-draft-start-${Date.now()}`,
@@ -1221,7 +1336,7 @@ export const useFantasyStore = create<FantasyStore>()(
             kind: "system",
             author: "Beacon Bot",
             teamId: null,
-            text: "Live snake draft is open! On the clock — CPU managers auto-pick. Beacon Tokens reset to 100.",
+            text: "Live snake draft is open! Claim seats — CPU only fills unclaimed. One phone holds the clock.",
             at: new Date().toISOString(),
           };
           // Clear prior season scores so redraft is consistent
@@ -1245,23 +1360,18 @@ export const useFantasyStore = create<FantasyStore>()(
             seasonYear: L.seasonYear || 2026,
             chat: [...L.chat.slice(-MAX_CHAT + 1), msg],
           };
-          // If first pick is CPU, auto immediately
-          next = autoPickIfNeeded(next, sport);
-          // Keep autoing while CPU is on clock (burst a few)
-          for (let i = 0; i < 3; i++) {
-            const clock = onTheClockTeamId(next.draft);
-            const t = next.teams.find((x) => x.id === clock);
-            if (!t || t.isUser || next.draft.status !== "live") break;
-            next = autoPickIfNeeded(next, sport);
-          }
+          next = autoThroughCpu(next, sport, 3);
           return { leagues: patchLeague(s.leagues, sport, next) };
         });
       },
 
       draftTick: (sport) => {
+        if (sport !== "nfl" && sport !== "cfb") return;
+        if (!get().draftClockHost[sport]) return;
         set((s) => {
           let L = s.leagues[sport];
           if (L.draft.status !== "live") return s;
+          if (L.draft.paused) return s;
           if (draftComplete(L.draft)) {
             return {
               leagues: patchLeague(s.leagues, sport, {
@@ -1309,13 +1419,7 @@ export const useFantasyStore = create<FantasyStore>()(
               },
             };
           }
-          // Auto through CPU picks
-          for (let i = 0; i < 20; i++) {
-            const c = onTheClockTeamId(L.draft);
-            const t = L.teams.find((x) => x.id === c);
-            if (!t || t.isUser || L.draft.status !== "live") break;
-            L = autoPickIfNeeded(L, sport);
-          }
+          L = autoThroughCpu(L, sport);
           return { leagues: patchLeague(s.leagues, sport, L) };
         });
       },
@@ -1329,13 +1433,7 @@ export const useFantasyStore = create<FantasyStore>()(
         }
         const res = applyDraftPick(L, sport, playerId, opts?.auto ?? false);
         if (res.error) return { ok: false, error: res.error };
-        let next = res.league;
-        for (let i = 0; i < 20; i++) {
-          const c = onTheClockTeamId(next.draft);
-          const t = next.teams.find((x) => x.id === c);
-          if (!t || t.isUser || next.draft.status !== "live") break;
-          next = autoPickIfNeeded(next, sport);
-        }
+        const next = autoThroughCpu(res.league, sport);
         set((s) => ({ leagues: patchLeague(s.leagues, sport, next) }));
         return { ok: true };
       },
@@ -1824,6 +1922,11 @@ export const useFantasyStore = create<FantasyStore>()(
           ),
           trophies: p.trophies ?? base.trophies,
           lastSport: p.lastSport ?? null,
+          draftClockHost: {
+            nfl: true,
+            cfb: true,
+            ...(p.draftClockHost ?? {}),
+          },
         };
         // v10: football seasons open undrafted for Sept 2026; keep HR derby + profile
         if (fromVersion < 10) {
@@ -1878,6 +1981,9 @@ export const useFantasyStore = create<FantasyStore>()(
                 : L.draft?.status === "complete"
                   ? "regular"
                   : "preseason";
+          }
+          if (sport === "nfl" || sport === "cfb") {
+            L.draft = normalizeDraft(L.draft, L.userTeamId);
           }
         }
         return merged;

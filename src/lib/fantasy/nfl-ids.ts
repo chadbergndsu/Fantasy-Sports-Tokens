@@ -201,6 +201,7 @@ export const NFL_SLEEPER_IDS: Record<string, string> = {
   "n195": "7828",
   "n196": "5001",
   "n197": "9482",
+  "n198": "4039",
   "n199": "2449",
   "n200": "8144",
 };

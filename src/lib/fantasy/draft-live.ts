@@ -20,6 +20,32 @@ export function emptyDraft(teamIds: string[], rounds: number): DraftState {
     pickQueue: buildSnakeQueue(teamIds, rounds),
     picks: [],
     rounds,
+    humanSeatIds: [],
+    paused: false,
+  };
+}
+
+/** True if this seat is a claimed human manager (not CPU filler). */
+export function isHumanDraftSeat(
+  draft: DraftState,
+  team: Pick<Team, "id" | "isUser"> | undefined | null,
+): boolean {
+  if (!team) return false;
+  if (team.isUser) return true;
+  return (draft.humanSeatIds ?? []).includes(team.id);
+}
+
+/** Ensure older persisted drafts have humanSeatIds / paused. */
+export function normalizeDraft(
+  draft: DraftState,
+  userTeamId?: string | null,
+): DraftState {
+  const human = [...(draft.humanSeatIds ?? [])];
+  if (userTeamId && !human.includes(userTeamId)) human.push(userTeamId);
+  return {
+    ...draft,
+    humanSeatIds: human,
+    paused: Boolean(draft.paused),
   };
 }
 
@@ -61,6 +87,8 @@ export function draftFromRosterFill(
     pickQueue: queue,
     picks,
     rounds,
+    humanSeatIds: teams.filter((t) => t.isUser).map((t) => t.id),
+    paused: false,
   };
 }
 

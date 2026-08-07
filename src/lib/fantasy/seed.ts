@@ -54,7 +54,8 @@ const TEAM_NAMES: Record<SportId, string[]> = {
   ],
 };
 
-const OWNERS = [
+/** Demo placeholder managers — Ready checklist treats these as not yet named. */
+export const SEED_OWNER_NAMES = [
   "Pastor Mike",
   "Sister Joy",
   "Deacon Ray",
@@ -65,7 +66,9 @@ const OWNERS = [
   "Small Group Lea",
   "Nursery Sam",
   "You",
-];
+] as const;
+
+const OWNERS = SEED_OWNER_NAMES;
 
 /**
  * Fantasy-relevant NFL pool (demo, not a live feed).

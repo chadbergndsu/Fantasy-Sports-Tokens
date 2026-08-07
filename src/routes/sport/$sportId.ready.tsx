@@ -14,6 +14,10 @@ import {
   lockCountdownBlurb,
 } from "@/lib/fantasy/season";
 import { roomEnabled } from "@/lib/fantasy/room-protocol";
+import {
+  readStoredCommishHash,
+  verifyCommishPin,
+} from "@/lib/fantasy/commish";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/sport/$sportId/ready")({
@@ -40,6 +44,7 @@ function ReadyPage() {
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(league.teams.map((t) => [t.id, t.ownerName])),
   );
+  const [pin, setPin] = useState("");
 
   useEffect(() => {
     if (!league.joined) return;
@@ -148,6 +153,11 @@ function ReadyPage() {
                 league={league}
                 week={league.currentWeek}
               />
+              <Button asChild className="w-full sm:w-auto">
+                <Link to="/sport/$sportId/roster" params={{ sportId: sport }}>
+                  Set Week 1 lineup
+                </Link>
+              </Button>
             </div>
           )}
 
@@ -168,10 +178,28 @@ function ReadyPage() {
             >
               Sync week
             </Button>
+            {readStoredCommishHash() && (
+              <input
+                className="w-24 rounded-xl comic-border bg-white px-2 py-1.5 text-sm font-bold outline-none"
+                type="password"
+                inputMode="numeric"
+                placeholder="PIN"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                aria-label="Commissioner PIN"
+              />
+            )}
             <Button
               type="button"
               variant="outline"
               onClick={() => {
+                if (!verifyCommishPin(pin, readStoredCommishHash())) {
+                  toast.error("Commissioner PIN required");
+                  return;
+                }
+                if (!window.confirm("Reset to 2026 undrafted preseason?")) {
+                  return;
+                }
                 const r = startSeason(sport);
                 if (r.ok) toast.success("Reset to 2026 preseason");
                 else toast.error(r.error);

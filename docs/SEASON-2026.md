@@ -16,13 +16,21 @@ Invite codes: `BEACON-NFL` · `BEACON-CFB` · `BEACON-HR` (summer HR derby).
 ## Preseason checklist
 
 1. Open app → **Join with BEACON-NFL** (or Commish → Start 2026 season).
-2. **`/sport/nfl/ready`** — name all 10 managers; watch readiness %.
+2. **`/sport/nfl/ready`** — rename all 10 managers (seed demo names do not count); watch readiness %.
 3. Settings → set your display name.
 4. Optional: set a Commissioner PIN (device-local soft gate).
 5. **Draft** → Join room `nfl-hall` if PartyKit host is configured; otherwise pass-the-phone seats.
-6. Start live snake draft (30s clock, CPU fills empty seats).
-7. After draft → phase `regular`. Confirm Week 1 matchups on Ready + Scoreboard.
-8. Lineups auto-lock when the weekly calendar window hits (NFL Sun 1 PM ET demo; CFB Sat noon ET). Commish can still toggle manually.
+6. **One phone holds the clock** (Draft → Holding clock). Others claim seats without renaming.
+7. Start live snake draft (30s clock; Pause / +30s available; CPU only fills unclaimed seats).
+8. After draft → set Week 1 lineups on Roster / Ready. Confirm matchups on Scoreboard.
+9. Lineups auto-lock when the weekly calendar window hits (NFL Sun 1 PM ET demo; CFB Sat noon ET). Commish can still toggle manually.
+
+### Draft-night SOP
+
+- Claim seat ≠ rename — names live on the Ready roster sheet.
+- Claimed seats are marked **human**; CPU will not steal them between picks. Clock expiry still auto-fills so the board never stalls.
+- Only one device should show **Holding clock** when multiple phones are open (PartyKit or not).
+- Reset season on Ready requires the Commish PIN when one is set.
 
 ## Multi-phone room (PartyKit)
 
@@ -48,15 +56,16 @@ Full PPR — see `src/lib/fantasy/scoring.ts` and League charter.
 
 **Ready now**
 - Undrafted Week 1 seed + 2026 calendar + weekly auto-lock
-- Season Ready checklist + Week 1 matchup strip after draft
-- Snake draft board preview + pass-the-phone seats
+- Season Ready checklist (honest manager names + starter fill) + Week 1 matchup strip
+- Snake draft board + human seats + single clock host + pause/extend
+- Pass-the-phone seats (claim preserves Ready names)
 - PPR + Sleeper weekly scoring (NFL) + CFB projection scoring
 - ESPN public NFL/CFB slate on Scoreboard
 - PartyKit room (when hosted) + league JSON handoff + optional commish PIN
 - Start/reset season, mid-season demo toggle
 
 **Next**
-- Deploy PartyKit host to production Vercel env
+- Deploy PartyKit host to production Vercel env (`VITE_PARTYKIT_HOST`)
 - CFB live player feed if a free box-score API appears
 - Hardened auth if the league leaves guest-demo mode
 
