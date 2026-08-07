@@ -54,6 +54,9 @@ function HubPage() {
                   HR board
                 </Link>
               </Button>
+              <Button asChild variant="outline">
+                <Link to="/twin">3D twin</Link>
+              </Button>
             </>
           ) : (
             <>
@@ -78,6 +81,9 @@ function HubPage() {
               </Button>
               <Button asChild variant="outline">
                 <Link to="/play/mlb">Lobby</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/twin">3D twin</Link>
               </Button>
             </>
           )}

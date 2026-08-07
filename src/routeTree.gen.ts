@@ -14,6 +14,7 @@ import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as RulesRouteImport } from './routes/rules'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TrophiesRouteImport } from './routes/trophies'
+import { Route as TwinRouteImport } from './routes/twin'
 import { Route as PlayMlbRouteImport } from './routes/play.mlb'
 import { Route as SportSportIdRouteImport } from './routes/sport/$sportId'
 import { Route as SportSportIdIndexRouteImport } from './routes/sport/$sportId.index'
@@ -59,6 +60,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const TrophiesRoute = TrophiesRouteImport.update({
   id: '/trophies',
   path: '/trophies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TwinRoute = TwinRouteImport.update({
+  id: '/twin',
+  path: '/twin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlayMlbRoute = PlayMlbRouteImport.update({
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/rules': typeof RulesRoute
   '/settings': typeof SettingsRoute
   '/trophies': typeof TrophiesRoute
+  '/twin': typeof TwinRoute
   '/play/mlb': typeof PlayMlbRoute
   '/sport/$sportId': typeof SportSportIdRouteWithChildren
   '/sport/$sportId/activity': typeof SportSportIdActivityRoute
@@ -202,6 +209,7 @@ export interface FileRoutesByTo {
   '/rules': typeof RulesRoute
   '/settings': typeof SettingsRoute
   '/trophies': typeof TrophiesRoute
+  '/twin': typeof TwinRoute
   '/play/mlb': typeof PlayMlbRoute
   '/sport/$sportId/activity': typeof SportSportIdActivityRoute
   '/sport/$sportId/awards': typeof SportSportIdAwardsRoute
@@ -230,6 +238,7 @@ export interface FileRoutesById {
   '/rules': typeof RulesRoute
   '/settings': typeof SettingsRoute
   '/trophies': typeof TrophiesRoute
+  '/twin': typeof TwinRoute
   '/play/mlb': typeof PlayMlbRoute
   '/sport/$sportId': typeof SportSportIdRouteWithChildren
   '/sport/$sportId/activity': typeof SportSportIdActivityRoute
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/rules'
     | '/settings'
     | '/trophies'
+    | '/twin'
     | '/play/mlb'
     | '/sport/$sportId'
     | '/sport/$sportId/activity'
@@ -288,6 +298,7 @@ export interface FileRouteTypes {
     | '/rules'
     | '/settings'
     | '/trophies'
+    | '/twin'
     | '/play/mlb'
     | '/sport/$sportId/activity'
     | '/sport/$sportId/awards'
@@ -315,6 +326,7 @@ export interface FileRouteTypes {
     | '/rules'
     | '/settings'
     | '/trophies'
+    | '/twin'
     | '/play/mlb'
     | '/sport/$sportId'
     | '/sport/$sportId/activity'
@@ -344,6 +356,7 @@ export interface RootRouteChildren {
   RulesRoute: typeof RulesRoute
   SettingsRoute: typeof SettingsRoute
   TrophiesRoute: typeof TrophiesRoute
+  TwinRoute: typeof TwinRoute
   PlayMlbRoute: typeof PlayMlbRoute
   SportSportIdRoute: typeof SportSportIdRouteWithChildren
 }
@@ -383,6 +396,13 @@ declare module '@tanstack/react-router' {
       path: '/trophies'
       fullPath: '/trophies'
       preLoaderRoute: typeof TrophiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/twin': {
+      id: '/twin'
+      path: '/twin'
+      fullPath: '/twin'
+      preLoaderRoute: typeof TwinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/play/mlb': {
@@ -589,6 +609,7 @@ const rootRouteChildren: RootRouteChildren = {
   RulesRoute: RulesRoute,
   SettingsRoute: SettingsRoute,
   TrophiesRoute: TrophiesRoute,
+  TwinRoute: TwinRoute,
   PlayMlbRoute: PlayMlbRoute,
   SportSportIdRoute: SportSportIdRouteWithChildren,
 }
