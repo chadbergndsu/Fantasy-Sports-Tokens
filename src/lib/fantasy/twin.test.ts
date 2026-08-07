@@ -83,7 +83,7 @@ describe("buildHrTwin", () => {
 });
 describe("sport pads twin", () => {
   it("builds pads from standings with strength 0–1", () => {
-    const league = createLeague("nfl");
+    const league = createLeague("nfl", false, { mode: "midseason-demo" });
     const pads = padsFromLeague(league);
     assert.ok(pads.length >= 8);
     assert.equal(pads[0]!.place, 1);

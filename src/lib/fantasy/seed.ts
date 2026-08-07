@@ -2,6 +2,7 @@ import type {
   ActivityItem,
   ChatMessage,
   League,
+  LeaguePhase,
   Player,
   SportId,
   Team,
@@ -10,8 +11,9 @@ import type {
 } from "./types";
 import { BEACON_TOKEN_START, PLAYOFF_SPOTS } from "./types";
 import { simPlayerPoints, scoreTeamWeek } from "./logic";
-import { draftFromRosterFill } from "./draft-live";
+import { draftFromRosterFill, emptyDraft } from "./draft-live";
 import { randomVerse, VERSES } from "./bible";
+import { CFB_2026, NFL_2026 } from "./season";
 
 const TEAM_NAMES: Record<SportId, string[]> = {
   nfl: [
@@ -796,7 +798,16 @@ export function seedTrophies(): Trophy[] {
       emoji: "🏆",
       teamId: null,
       seasonLabel: "2025 NFL",
-      blurb: "Awaiting this season’s champion — fellowship first.",
+      blurb: "Last year's hardware — new chase starts Sep 10, 2026.",
+    },
+    {
+      id: "cup-nfl-2026-open",
+      sport: "nfl",
+      title: "2026 Lighthouse Cup",
+      emoji: "🏈",
+      teamId: null,
+      seasonLabel: "2026 NFL",
+      blurb: "Draft Aug 30 after service · Week 1 kickoff Sep 10.",
     },
     {
       id: "spirit-cfb",
@@ -870,6 +881,34 @@ function buildTeams(sport: SportId, players: Player[]): { teams: Team[]; freeAge
   return { teams, freeAgents: pool.map((p) => p.id) };
 }
 
+/** Empty rosters + full FA pool — ready for draft night. */
+function buildEmptyTeams(
+  sport: SportId,
+  players: Player[],
+): { teams: Team[]; freeAgents: string[] } {
+  const slots = SLOT_TEMPLATES[sport];
+  const teams: Team[] = [];
+  for (let i = 0; i < 10; i++) {
+    const isUser = i === 9;
+    teams.push({
+      id: `${sport}-t${i + 1}`,
+      name: TEAM_NAMES[sport][i] ?? `Team ${i + 1}`,
+      ownerName: isUser ? "You" : (OWNERS[i] ?? `Manager ${i + 1}`),
+      isUser,
+      avatarHue:
+        (i * 36 + (sport === "nfl" ? 0 : sport === "cfb" ? 12 : 24)) % 360,
+      roster: slots.map((slot) => ({ slot, playerId: null })),
+      wins: 0,
+      losses: 0,
+      ties: 0,
+      pointsFor: 0,
+      pointsAgainst: 0,
+      beaconTokens: BEACON_TOKEN_START,
+    });
+  }
+  return { teams, freeAgents: players.map((p) => p.id) };
+}
+
 function simulateThroughWeek(
   league: League,
   throughWeek: number,
@@ -936,36 +975,61 @@ function simulateThroughWeek(
 
 const LEAGUE_META: Record<
   SportId,
-  { name: string; code: string; currentWeek: number; totalWeeks: number }
+  { name: string; code: string; totalWeeks: number; seasonYear: number }
 > = {
   nfl: {
     name: "LBC Beacon NFL",
     code: "BEACON-NFL",
-    currentWeek: 4,
-    totalWeeks: 17,
+    totalWeeks: NFL_2026.totalWeeks,
+    seasonYear: NFL_2026.seasonYear,
   },
   cfb: {
     name: "LBC Beacon CFB",
     code: "BEACON-CFB",
-    currentWeek: 5,
-    totalWeeks: 14,
+    totalWeeks: CFB_2026.totalWeeks,
+    seasonYear: CFB_2026.seasonYear,
   },
   mlb: {
     name: "LBC Beacon Home Run League",
     code: "BEACON-HR",
-    currentWeek: 1,
     totalWeeks: 12,
+    seasonYear: 2026,
   },
 };
 
 /** Featured MLB week for buddy demos (mid-season action). */
 export const MLB_DEMO_WEEK = 12;
 
-export function createLeague(sport: SportId, joined = false): League {
+/** Mid-season demo week when loading feature previews (not real calendar). */
+const DEMO_CURRENT_WEEK: Record<SportId, number> = {
+  nfl: 4,
+  cfb: 5,
+  mlb: 1,
+};
+
+export type LeagueSeedMode = "preseason" | "midseason-demo";
+
+function defaultSeedMode(sport: SportId): LeagueSeedMode {
+  // Football starts undrafted for Sept; MLB shell can stay demo-filled.
+  return sport === "mlb" ? "midseason-demo" : "preseason";
+}
+
+export function createLeague(
+  sport: SportId,
+  joined = false,
+  opts?: { mode?: LeagueSeedMode },
+): League {
+  const mode = opts?.mode ?? defaultSeedMode(sport);
   const meta = LEAGUE_META[sport];
   const players = playersFor(sport);
   const pmap = new Map(players.map((p) => [p.id, p]));
-  const { teams, freeAgents } = buildTeams(sport, players);
+  const filled = mode === "midseason-demo";
+  const { teams, freeAgents } = filled
+    ? buildTeams(sport, players)
+    : buildEmptyTeams(sport, players);
+
+  const currentWeek = filled ? DEMO_CURRENT_WEEK[sport] : 1;
+  const phase: LeaguePhase = filled ? "regular" : "preseason";
 
   // Build matchups
   const ids = teams.map((t) => t.id);
@@ -991,6 +1055,12 @@ export function createLeague(sport: SportId, joined = false): League {
   }
 
   const rounds = SLOT_TEMPLATES[sport].length;
+  const seasonKick =
+    sport === "nfl"
+      ? NFL_2026.kickoffLabel
+      : sport === "cfb"
+        ? CFB_2026.kickoffLabel
+        : "this season";
   const verse = randomVerse(sport);
   const chatSeed: ChatMessage[] = [
     {
@@ -999,7 +1069,9 @@ export function createLeague(sport: SportId, joined = false): League {
       kind: "system",
       author: "Beacon Bot",
       teamId: null,
-      text: `Welcome to ${meta.name}! Fellowship first — use Beacon Tokens (not money) for free agents.`,
+      text: filled
+        ? `Welcome to ${meta.name}! Fellowship first — use Beacon Tokens (not money) for free agents.`
+        : `Welcome to ${meta.name} ${meta.seasonYear}! Undrafted Week 1 — draft before kickoff ${seasonKick}. Beacon Tokens start at ${BEACON_TOKEN_START}.`,
       at: new Date(Date.UTC(2026, 7, 1, 10, 0)).toISOString(),
     },
     {
@@ -1018,7 +1090,9 @@ export function createLeague(sport: SportId, joined = false): League {
       kind: "chat",
       author: "Deacon Ray",
       teamId: teams[2]?.id ?? null,
-      text: "Who's staying after service for the watch party? Snacks in the fellowship hall!",
+      text: filled
+        ? "Who's staying after service for the watch party? Snacks in the fellowship hall!"
+        : "Draft night on the calendar — claim your team and bring a snack for the fellowship hall!",
       at: new Date(Date.UTC(2026, 7, 1, 10, 12)).toISOString(),
     },
   ];
@@ -1029,15 +1103,22 @@ export function createLeague(sport: SportId, joined = false): League {
     name: meta.name,
     code: meta.code,
     teamCount: 10,
-    currentWeek: meta.currentWeek,
+    currentWeek,
     totalWeeks: meta.totalWeeks,
+    seasonYear: meta.seasonYear,
+    phase,
     playoffSpots: PLAYOFF_SPOTS,
     teams,
     matchups,
     freeAgents,
     joined,
-    userTeamId: joined ? teams.find((t) => t.isUser)?.id ?? null : null,
-    draft: draftFromRosterFill(teams, rounds),
+    userTeamId: joined ? (teams.find((t) => t.isUser)?.id ?? null) : null,
+    draft: filled
+      ? draftFromRosterFill(teams, rounds)
+      : emptyDraft(
+          teams.map((t) => t.id),
+          rounds,
+        ),
     faAuctions: [],
     chat: chatSeed,
     watchParty: {
@@ -1048,59 +1129,90 @@ export function createLeague(sport: SportId, joined = false): League {
     },
     pinnedVerseId: chatSeed.find((m) => m.kind === "verse")?.id ?? null,
     trades: [],
-    weekRecaps: weekRecapsFor(sport, meta.currentWeek),
+    weekRecaps: filled ? weekRecapsFor(sport, currentWeek) : [],
     lineupsLocked: false,
-    commissionerNote: "Welcome to Beacon League — fellowship first, compete with joy.",
+    commissionerNote: filled
+      ? "Welcome to Beacon League — fellowship first, compete with joy."
+      : `${meta.seasonYear} season prep — join with ${meta.code}, claim a team, draft, then Week 1 ${seasonKick}.`,
     activity: [] as ActivityItem[],
   };
 
-  simulateThroughWeek(league, meta.currentWeek, pmap);
+  if (filled) {
+    simulateThroughWeek(league, currentWeek, pmap);
 
-  // Mark current week as "live" with partial progress for scoreboard drama
-  league.matchups = league.matchups.map((m) => {
-    if (m.week !== meta.currentWeek) {
-      return m.week < meta.currentWeek
-        ? { ...m, liveProgress: 100, gamesLive: 0, gamesTotal: 8 }
-        : { ...m, liveProgress: 0, gamesLive: 0, gamesTotal: 8 };
-    }
-    return {
+    league.matchups = league.matchups.map((m) => {
+      if (m.week !== currentWeek) {
+        return m.week < currentWeek
+          ? { ...m, liveProgress: 100, gamesLive: 0, gamesTotal: 8 }
+          : { ...m, liveProgress: 0, gamesLive: 0, gamesTotal: 8 };
+      }
+      return {
+        ...m,
+        liveProgress: 48 + (m.id.length % 20),
+        gamesLive: 3,
+        gamesTotal: 8,
+        complete: false,
+      };
+    });
+
+    league.activity = [
+      {
+        id: `${sport}-act-1`,
+        sport,
+        kind: "commissioner",
+        title: "Commissioner note",
+        body: league.commissionerNote ?? "",
+        at: new Date(Date.UTC(2026, 7, 2, 9, 0)).toISOString(),
+        href: `/sport/${sport}`,
+      },
+      {
+        id: `${sport}-act-2`,
+        sport,
+        kind: "system",
+        title: "Scoreboard is live",
+        body: `Week ${currentWeek} games are tracking — open Live scores for win probability.`,
+        at: new Date(Date.UTC(2026, 7, 2, 12, 0)).toISOString(),
+        href: `/sport/${sport}/scoreboard`,
+      },
+      {
+        id: `${sport}-act-3`,
+        sport,
+        kind: "chat",
+        title: "Fellowship chat",
+        body: "Deacon Ray: Who’s at the watch party after service?",
+        at: new Date(Date.UTC(2026, 7, 2, 13, 0)).toISOString(),
+        href: `/sport/${sport}/fellowship`,
+      },
+    ];
+  } else {
+    league.matchups = league.matchups.map((m) => ({
       ...m,
-      liveProgress: 48 + (m.id.length % 20),
-      gamesLive: 3,
+      liveProgress: 0,
+      gamesLive: 0,
       gamesTotal: 8,
       complete: false,
-    };
-  });
-
-  league.activity = [
-    {
-      id: `${sport}-act-1`,
-      sport,
-      kind: "commissioner",
-      title: "Commissioner note",
-      body: league.commissionerNote ?? "",
-      at: new Date(Date.UTC(2026, 7, 2, 9, 0)).toISOString(),
-      href: `/sport/${sport}`,
-    },
-    {
-      id: `${sport}-act-2`,
-      sport,
-      kind: "system",
-      title: "Scoreboard is live",
-      body: `Week ${meta.currentWeek} games are tracking — open Live scores for win probability.`,
-      at: new Date(Date.UTC(2026, 7, 2, 12, 0)).toISOString(),
-      href: `/sport/${sport}/scoreboard`,
-    },
-    {
-      id: `${sport}-act-3`,
-      sport,
-      kind: "chat",
-      title: "Fellowship chat",
-      body: "Deacon Ray: Who’s at the watch party after service?",
-      at: new Date(Date.UTC(2026, 7, 2, 13, 0)).toISOString(),
-      href: `/sport/${sport}/fellowship`,
-    },
-  ];
+    }));
+    league.activity = [
+      {
+        id: `${sport}-act-pre-1`,
+        sport,
+        kind: "commissioner",
+        title: `${meta.seasonYear} season open`,
+        body: league.commissionerNote ?? "",
+        at: new Date().toISOString(),
+        href: `/sport/${sport}/draft`,
+      },
+      {
+        id: `${sport}-act-pre-2`,
+        sport,
+        kind: "system",
+        title: "Draft not started",
+        body: "Rosters are empty — open Draft when managers are ready.",
+        at: new Date().toISOString(),
+        href: `/sport/${sport}/draft`,
+      },
+    ];
+  }
 
   return league;
 }

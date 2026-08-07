@@ -20,7 +20,7 @@ Sign up separately for each sport — own league, draft board (seeded demo), sta
 - **Beacon Tokens:** Every team starts with **100** season tokens (not money/FAAB). Highest bid wins free agents.
 - **Fellowship chat (per sport):** Messages, pin a Bible verse, RSVP to after-service watch party.
 
-Persist key: `lighthouse-fantasy-v4`.
+Persist key: `lighthouse-fantasy-v10`.
 
 ### Beat-Yahoo surfaces
 - **Live scoreboard** with win probability + projected finals + auto refresh
@@ -59,9 +59,15 @@ Same manager face; **gear upgrades by standings place** (per sport):
 - React 19 + TypeScript + Vite
 - TanStack Start / Router
 - Tailwind CSS v4
-- Zustand + persist (`lighthouse-fantasy-v6`)
+- Zustand + persist (`lighthouse-fantasy-v10`)
 - Three.js + React Three Fiber (Beacon digital twin)
 - lucide-react + sonner
+
+## 2026 NFL season
+
+See **[docs/SEASON-2026.md](docs/SEASON-2026.md)** — draft Aug 30, Week 1 Sep 10, full PPR, `BEACON-NFL`.
+
+Undrafted Week 1 is the default. Commissioner can sync the calendar week, claim manager seats, or load a mid-season demo for feature tours.
 
 ## Open-source DNA (not the usual clone stack)
 

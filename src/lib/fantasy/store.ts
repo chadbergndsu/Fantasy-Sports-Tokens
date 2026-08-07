@@ -10,6 +10,10 @@ import {
   playerMap,
 } from "./seed";
 import {
+  footballCalendar,
+  weekForDate,
+} from "./season";
+import {
   applyOptimizedRoster,
   canSwapRosterSlots,
   optimizedLineup,
@@ -85,6 +89,17 @@ interface FantasyActions {
   setLastSport: (sport: SportId | null) => void;
   advanceWeek: (sport: SportId) => void;
   setCurrentWeek: (sport: SportId, week: number) => void;
+  /** Reset football league to 2026 undrafted Week 1 (keeps HR derby). */
+  startSeason: (sport: SportId) => { ok: boolean; error?: string };
+  /** Load mid-season sim for product demos / feature tours. */
+  loadMidseasonDemo: (sport: SportId) => { ok: boolean; error?: string };
+  /** Sync currentWeek from 2026 calendar (NFL/CFB only). */
+  syncWeekFromCalendar: (sport: SportId) => { ok: boolean; error?: string };
+  /** Claim a manager seat for draft night. */
+  claimTeam: (
+    sport: SportId,
+    teamId: string,
+  ) => { ok: boolean; error?: string };
   toggleLineupsLocked: (sport: SportId) => void;
   setCommissionerNote: (sport: SportId, note: string) => void;
   tickLiveScoreboard: (sport: SportId) => void;
@@ -313,7 +328,13 @@ function applyDraftPick(
   };
 
   return {
-    league: { ...league, teams, freeAgents, draft },
+    league: {
+      ...league,
+      teams,
+      freeAgents,
+      draft,
+      phase: done ? "regular" : league.phase === "preseason" ? "draft" : league.phase,
+    },
   };
 }
 
@@ -633,6 +654,129 @@ export const useFantasyStore = create<FantasyStore>()(
         }));
       },
 
+      startSeason: (sport) => {
+        if (sport === "mlb") {
+          return {
+            ok: false,
+            error: "Use Home Run League picks for MLB — startSeason is for NFL/CFB.",
+          };
+        }
+        const display = get().profile.displayName;
+        const rebuilt = createLeague(sport, true, { mode: "preseason" });
+        const teams = rebuilt.teams.map((t) =>
+          t.isUser ? { ...t, ownerName: display } : t,
+        );
+        set((s) => ({
+          leagues: {
+            ...s.leagues,
+            [sport]: {
+              ...rebuilt,
+              teams,
+              joined: true,
+              userTeamId: teams.find((t) => t.isUser)?.id ?? null,
+            },
+          },
+          lastSport: sport,
+          notifications: [
+            {
+              id: `n-season-${sport}-${Date.now()}`,
+              sport,
+              title: `${rebuilt.seasonYear} season ready`,
+              body: "Undrafted Week 1 — claim teams and open Draft.",
+              at: new Date().toISOString(),
+              read: false,
+              href: `/sport/${sport}/draft`,
+            },
+            ...s.notifications,
+          ].slice(0, MAX_NOTIFICATIONS),
+        }));
+        return { ok: true };
+      },
+
+      loadMidseasonDemo: (sport) => {
+        if (sport === "mlb") {
+          return { ok: false, error: "MLB uses Home Run League — not midseason demo." };
+        }
+        const display = get().profile.displayName;
+        const rebuilt = createLeague(sport, true, { mode: "midseason-demo" });
+        const teams = rebuilt.teams.map((t) =>
+          t.isUser ? { ...t, ownerName: display } : t,
+        );
+        set((s) => ({
+          leagues: {
+            ...s.leagues,
+            [sport]: {
+              ...rebuilt,
+              teams,
+              joined: true,
+              userTeamId: teams.find((t) => t.isUser)?.id ?? null,
+            },
+          },
+          lastSport: sport,
+          notifications: [
+            {
+              id: `n-demo-${sport}-${Date.now()}`,
+              sport,
+              title: "Mid-season demo loaded",
+              body: "Feature tour with simulated scores — not the real 2026 season.",
+              at: new Date().toISOString(),
+              read: false,
+              href: `/sport/${sport}/scoreboard`,
+            },
+            ...s.notifications,
+          ].slice(0, MAX_NOTIFICATIONS),
+        }));
+        return { ok: true };
+      },
+
+      syncWeekFromCalendar: (sport) => {
+        if (sport !== "nfl" && sport !== "cfb") {
+          return { ok: false, error: "Calendar sync is for NFL/CFB only." };
+        }
+        const cal = footballCalendar(sport);
+        const week = weekForDate(cal);
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, { currentWeek: week }),
+        }));
+        return { ok: true };
+      },
+
+      claimTeam: (sport, teamId) => {
+        const L = get().leagues[sport];
+        if (!L.joined) return { ok: false, error: "Join the league first." };
+        const target = L.teams.find((t) => t.id === teamId);
+        if (!target) return { ok: false, error: "Team not found." };
+        const display = get().profile.displayName;
+        const teams = L.teams.map((t) => {
+          if (t.id === teamId) {
+            return { ...t, isUser: true, ownerName: display };
+          }
+          if (t.isUser) {
+            return { ...t, isUser: false };
+          }
+          return t;
+        });
+        set((s) => ({
+          leagues: patchLeague(s.leagues, sport, {
+            teams,
+            userTeamId: teamId,
+            activity: [
+              {
+                id: `act-claim-${Date.now()}`,
+                sport,
+                kind: "system" as const,
+                title: `${display} claimed ${target.name}`,
+                body: "Manager seat locked for draft night.",
+                at: new Date().toISOString(),
+                href: `/sport/${sport}/teams/${teamId}`,
+              },
+              ...L.activity,
+            ],
+          }),
+        }));
+        return { ok: true };
+      },
+
       toggleLineupsLocked: (sport) => {
         const cur = get().leagues[sport];
         const locked = !cur.lineupsLocked;
@@ -814,6 +958,8 @@ export const useFantasyStore = create<FantasyStore>()(
             faAuctions: [],
             matchups,
             currentWeek: 1,
+            phase: "draft",
+            seasonYear: L.seasonYear || 2026,
             chat: [...L.chat.slice(-MAX_CHAT + 1), msg],
           };
           // If first pick is CPU, auto immediately
@@ -837,6 +983,7 @@ export const useFantasyStore = create<FantasyStore>()(
             return {
               leagues: patchLeague(s.leagues, sport, {
                 draft: { ...L.draft, status: "complete", secondsLeft: 0 },
+                phase: "regular",
               }),
             };
           }
@@ -870,6 +1017,7 @@ export const useFantasyStore = create<FantasyStore>()(
             // No players left — end draft cleanly
             L = {
               ...L,
+              phase: "regular",
               draft: {
                 ...L.draft,
                 status: "complete",
@@ -1380,7 +1528,7 @@ export const useFantasyStore = create<FantasyStore>()(
           return initial();
         }
         const base = initial();
-        return {
+        const merged: FantasyState = {
           ...base,
           ...p,
           version: APP.version,
@@ -1394,6 +1542,62 @@ export const useFantasyStore = create<FantasyStore>()(
           trophies: p.trophies ?? base.trophies,
           lastSport: p.lastSport ?? null,
         };
+        // v10: football seasons open undrafted for Sept 2026; keep HR derby + profile
+        if (fromVersion < 10) {
+          const keepJoinedNfl = Boolean(merged.leagues.nfl?.joined);
+          const keepJoinedCfb = Boolean(merged.leagues.cfb?.joined);
+          merged.leagues = {
+            ...merged.leagues,
+            nfl: {
+              ...createLeague("nfl", keepJoinedNfl, { mode: "preseason" }),
+              joined: keepJoinedNfl,
+            },
+            cfb: {
+              ...createLeague("cfb", keepJoinedCfb, { mode: "preseason" }),
+              joined: keepJoinedCfb,
+            },
+          };
+          if (keepJoinedNfl) {
+            const display = merged.profile.displayName;
+            merged.leagues.nfl = {
+              ...merged.leagues.nfl,
+              teams: merged.leagues.nfl.teams.map((t) =>
+                t.isUser ? { ...t, ownerName: display } : t,
+              ),
+              userTeamId:
+                merged.leagues.nfl.teams.find((t) => t.isUser)?.id ?? null,
+            };
+          }
+          if (keepJoinedCfb) {
+            const display = merged.profile.displayName;
+            merged.leagues.cfb = {
+              ...merged.leagues.cfb,
+              teams: merged.leagues.cfb.teams.map((t) =>
+                t.isUser ? { ...t, ownerName: display } : t,
+              ),
+              userTeamId:
+                merged.leagues.cfb.teams.find((t) => t.isUser)?.id ?? null,
+            };
+          }
+          merged.trophies = seedTrophies();
+        }
+        // Ensure seasonYear/phase exist on older league blobs
+        for (const sport of ["nfl", "cfb", "mlb"] as const) {
+          const L = merged.leagues[sport];
+          if (!L) continue;
+          if (typeof L.seasonYear !== "number") {
+            L.seasonYear = 2026;
+          }
+          if (!L.phase) {
+            L.phase =
+              L.draft?.status === "live"
+                ? "draft"
+                : L.draft?.status === "complete"
+                  ? "regular"
+                  : "preseason";
+          }
+        }
+        return merged;
       },
     },
   ),

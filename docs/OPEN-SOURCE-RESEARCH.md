@@ -33,10 +33,12 @@ Challenge brief: find **portable** building blocks most church/casual fantasy ap
 
 ## Ranking for Lighthouse (next bets)
 
-1. **PartyKit room per sport** — shared draft clock + chat (open, Cloudflare-friendly).  
-2. **nflverse/mlbverse snapshot JSON** in CI — real weekly scores without runtime scrape risk.  
-3. **leeger-style season graph export** — SVG/PNG “Wrapped” for fellowship hall screens.  
+1. **PartyKit room per sport** — shared draft clock + chat (open, Cloudflare-friendly). **Needed before multi-household Sept draft.**
+2. **nflverse/mlbverse snapshot JSON** in CI — real weekly scores without runtime scrape risk. Wire into `scorePpr` (`src/lib/fantasy/scoring.ts`).
+3. **leeger-style season graph export** — SVG/PNG “Wrapped” for fellowship hall screens.
 4. boardgame.io only if we add multi-table draft lobby complexity.
+
+Shipped for 2026 prep: undrafted Week 1 seed, NFL/CFB calendar (`season.ts`), PPR rules, commissioner start-season / claim-seat — see `docs/SEASON-2026.md`.
 
 ## Principles
 - Prefer **algorithms we can reimplement** over SaaS SDKs.  

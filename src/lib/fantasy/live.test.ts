@@ -20,7 +20,7 @@ describe("winProbability", () => {
 
 describe("enrichMatchup + awards", () => {
   it("enriches current week and computes awards", () => {
-    const league = createLeague("nfl", true);
+    const league = createLeague("nfl", true, { mode: "midseason-demo" });
     const m = league.matchups.find((x) => x.week === league.currentWeek)!;
     const e = enrichMatchup(league, m);
     assert.ok(e.homeWin + e.awayWin > 99);
@@ -35,7 +35,7 @@ describe("enrichMatchup + awards", () => {
 
 describe("tickLiveScores", () => {
   it("advances live progress", () => {
-    const league = createLeague("nfl", true);
+    const league = createLeague("nfl", true, { mode: "midseason-demo" });
     const before = league.matchups.find((m) => m.week === league.currentWeek)!;
     const p0 = before.liveProgress ?? 0;
     const next = tickLiveScores(league);

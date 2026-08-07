@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
@@ -6,6 +6,12 @@ import { LeagueNav } from "@/components/fantasy/league-nav";
 import { Button } from "@/components/ui/button";
 import { useFantasyStore } from "@/lib/fantasy/store";
 import { isSportId, SPORTS } from "@/lib/fantasy/sports";
+import {
+  footballCalendar,
+  kickoffBlurb,
+  weekForDate,
+} from "@/lib/fantasy/season";
+import { PPR_RULE_BLURB } from "@/lib/fantasy/scoring";
 
 export const Route = createFileRoute("/sport/$sportId/commissioner")({
   beforeLoad: ({ params }) => {
@@ -22,25 +28,117 @@ function CommissionerPage() {
   const toggleLineupsLocked = useFantasyStore((s) => s.toggleLineupsLocked);
   const setCommissionerNote = useFantasyStore((s) => s.setCommissionerNote);
   const advanceWeek = useFantasyStore((s) => s.advanceWeek);
+  const startSeason = useFantasyStore((s) => s.startSeason);
+  const loadMidseasonDemo = useFantasyStore((s) => s.loadMidseasonDemo);
+  const syncWeekFromCalendar = useFantasyStore((s) => s.syncWeekFromCalendar);
+  const claimTeam = useFantasyStore((s) => s.claimTeam);
   const [note, setNote] = useState(league.commissionerNote ?? "");
   const path = `/sport/${sport}/commissioner`;
   const meta = SPORTS[sport];
+  const isFootball = sport === "nfl" || sport === "cfb";
+  const cal = isFootball ? footballCalendar(sport) : null;
 
   if (!isSportId(sportId)) return null;
 
   return (
     <AppShell
       title="Commissioner"
-      subtitle={`${meta.emoji} Tools Yahoo buries — simple for a church league`}
+      subtitle={`${meta.emoji} ${league.seasonYear} tools — fellowship league ops`}
     >
       <LeagueNav sport={sport} path={path} />
 
       {!league.joined ? (
         <p className="rounded-2xl comic-border bg-coral-soft px-3 py-2 text-sm font-bold">
-          Join the league to run demo commissioner tools.
+          Join the league to run commissioner tools.
         </p>
       ) : (
         <div className="space-y-4">
+          {isFootball && cal && (
+            <section className="rounded-3xl comic-border comic-shadow bg-gradient-to-br from-coral/20 to-cream p-4">
+              <p className="font-display text-sm font-bold">
+                {league.seasonYear} season kickoff
+              </p>
+              <p className="mt-1 text-xs font-semibold text-ink-muted">
+                {kickoffBlurb(sport)} · Draft night: {cal.draftNightHint}
+              </p>
+              <p className="mt-1 text-[11px] font-bold text-ink">
+                Phase: {league.phase} · Calendar week {weekForDate(cal)} ·{" "}
+                {PPR_RULE_BLURB}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    const r = startSeason(sport);
+                    if (r.ok) toast.success("2026 preseason ready — undrafted Week 1");
+                    else toast.error(r.error);
+                  }}
+                >
+                  Start / reset 2026 season
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  type="button"
+                  onClick={() => {
+                    const r = syncWeekFromCalendar(sport);
+                    if (r.ok) {
+                      toast.success(
+                        `Synced to calendar Week ${weekForDate(cal)}`,
+                      );
+                    } else toast.error(r.error);
+                  }}
+                >
+                  Sync week from calendar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    const r = loadMidseasonDemo(sport);
+                    if (r.ok) toast.message("Mid-season demo loaded (not real season)");
+                    else toast.error(r.error);
+                  }}
+                >
+                  Load mid-season demo
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/sport/$sportId/draft" params={{ sportId: sport }}>
+                    Open draft
+                  </Link>
+                </Button>
+              </div>
+            </section>
+          )}
+
+          {isFootball && (
+            <section className="rounded-3xl comic-border comic-shadow bg-white p-4">
+              <p className="font-display text-sm font-bold">Claim manager seat</p>
+              <p className="text-xs font-semibold text-ink-muted">
+                Draft night prep — tap a team to manage it on this device.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {league.teams.map((t) => (
+                  <Button
+                    key={t.id}
+                    size="sm"
+                    type="button"
+                    variant={t.isUser ? "default" : "outline"}
+                    onClick={() => {
+                      const r = claimTeam(sport, t.id);
+                      if (r.ok) toast.success(`You're managing ${t.name}`);
+                      else toast.error(r.error);
+                    }}
+                  >
+                    {t.name}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="rounded-3xl comic-border comic-shadow bg-cream p-4">
             <p className="font-display text-sm font-bold">Week controls</p>
             <p className="text-xs font-semibold text-ink-muted">
@@ -83,6 +181,7 @@ function CommissionerPage() {
             <p className="text-xs font-semibold text-ink-muted">
               Status:{" "}
               <strong>{league.lineupsLocked ? "LOCKED" : "Open"}</strong>
+              {cal ? ` · ${cal.lockHint}` : ""}
             </p>
             <Button
               className="mt-2"

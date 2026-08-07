@@ -11,7 +11,7 @@ import {
 
 describe("startSitCoach", () => {
   it("returns advice for user roster", () => {
-    const league = createLeague("nfl", true);
+    const league = createLeague("nfl", true, { mode: "midseason-demo" });
     const team = league.teams.find((t) => t.isUser)!;
     const advice = startSitCoach(team, playerMap("nfl"), league.currentWeek);
     assert.ok(advice.length > 0);
@@ -21,7 +21,7 @@ describe("startSitCoach", () => {
 
 describe("optimizedLineup", () => {
   it("fills starter slots first", () => {
-    const league = createLeague("nfl", true);
+    const league = createLeague("nfl", true, { mode: "midseason-demo" });
     const team = league.teams.find((t) => t.isUser)!;
     const opt = optimizedLineup(team, playerMap("nfl"), league.currentWeek);
     const starters = opt.filter((s) => s.slot !== "BN");
@@ -31,7 +31,7 @@ describe("optimizedLineup", () => {
 
 describe("computePowerRanks", () => {
   it("ranks all teams", () => {
-    const league = createLeague("cfb", true);
+    const league = createLeague("cfb", true, { mode: "midseason-demo" });
     const ranks = computePowerRanks(league);
     assert.equal(ranks.length, 10);
     assert.equal(ranks[0]!.rank, 1);
@@ -49,7 +49,7 @@ describe("playerEligibleForSlot + canSwapRosterSlots", () => {
   });
 
   it("allows legal start/sit swaps on a seeded roster", () => {
-    const league = createLeague("nfl", true);
+    const league = createLeague("nfl", true, { mode: "midseason-demo" });
     const team = league.teams.find((t) => t.isUser)!;
     const players = playerMap("nfl");
     const starterIdx = team.roster.findIndex((s) => s.slot !== "BN" && s.playerId);

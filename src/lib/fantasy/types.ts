@@ -192,6 +192,9 @@ export interface AppNotification {
   href?: string;
 }
 
+/** Football season lifecycle for NFL/CFB (MLB shell may stay regular). */
+export type LeaguePhase = "preseason" | "draft" | "regular" | "playoffs";
+
 export interface League {
   id: string;
   sport: SportId;
@@ -201,6 +204,10 @@ export interface League {
   teamCount: number;
   currentWeek: number;
   totalWeeks: number;
+  /** Calendar year for this season (e.g. 2026) */
+  seasonYear: number;
+  /** preseason = undrafted Week 1 ready; draft while live; regular after draft */
+  phase: LeaguePhase;
   /** Top N make Lighthouse Cup / playoffs */
   playoffSpots: number;
   teams: Team[];

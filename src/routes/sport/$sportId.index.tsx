@@ -138,7 +138,7 @@ function ClassicSportHome({ sport }: { sport: "nfl" | "cfb" }) {
           </p>
           <h2 className="mt-2 font-display text-2xl font-bold">{league.name}</h2>
           <p className="mt-1 text-sm font-semibold text-ink-muted">
-            Yahoo-style signup · 10 teams · {meta.scoringLabel}
+            {league.seasonYear} season · {league.phase} · {meta.scoringLabel}
           </p>
           <p className="mt-4 text-sm font-bold">Invite code</p>
           <input
@@ -187,9 +187,34 @@ function ClassicSportHome({ sport }: { sport: "nfl" | "cfb" }) {
   return (
     <AppShell
       title={league.name}
-      subtitle={`Week ${league.currentWeek} of ${league.totalWeeks} · command center`}
+      subtitle={`${league.seasonYear} · ${league.phase} · Week ${league.currentWeek} of ${league.totalWeeks}`}
     >
       <LeagueNav sport={sport} path={path} />
+
+      {(league.phase === "preseason" || league.draft.status !== "complete") && (
+        <div className="mb-4 rounded-3xl comic-border comic-shadow bg-gradient-to-r from-sky/30 to-cream p-4">
+          <p className="text-[10px] font-bold uppercase text-ink-muted">Season prep</p>
+          <p className="font-display text-lg font-bold">
+            {league.draft.status === "idle"
+              ? "Undrafted — claim seats, then draft"
+              : league.draft.status === "live"
+                ? "Draft is live"
+                : "Draft complete — set lineups for Week 1"}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link to="/sport/$sportId/draft" params={{ sportId: sport }}>
+                Draft room
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="secondary">
+              <Link to="/sport/$sportId/commissioner" params={{ sportId: sport }}>
+                Commish tools
+              </Link>
+            </Button>
+          </div>
+        </div>
+      )}
 
       {league.commissionerNote && (
         <div className="mb-4 rounded-3xl comic-border comic-shadow bg-amber-50 p-3">
