@@ -15,6 +15,10 @@ import { Route as RulesRouteImport } from './routes/rules'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TrophiesRouteImport } from './routes/trophies'
 import { Route as TwinRouteImport } from './routes/twin'
+import { Route as FamilyIndexRouteImport } from './routes/family.index'
+import { Route as FamilyBoardRouteImport } from './routes/family.board'
+import { Route as FamilyPicksRouteImport } from './routes/family.picks'
+import { Route as PlayFamilyRouteImport } from './routes/play.family'
 import { Route as PlayMlbRouteImport } from './routes/play.mlb'
 import { Route as SportSportIdRouteImport } from './routes/sport/$sportId'
 import { Route as SportSportIdIndexRouteImport } from './routes/sport/$sportId.index'
@@ -65,6 +69,26 @@ const TrophiesRoute = TrophiesRouteImport.update({
 const TwinRoute = TwinRouteImport.update({
   id: '/twin',
   path: '/twin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FamilyIndexRoute = FamilyIndexRouteImport.update({
+  id: '/family/',
+  path: '/family/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FamilyBoardRoute = FamilyBoardRouteImport.update({
+  id: '/family/board',
+  path: '/family/board',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FamilyPicksRoute = FamilyPicksRouteImport.update({
+  id: '/family/picks',
+  path: '/family/picks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlayFamilyRoute = PlayFamilyRouteImport.update({
+  id: '/play/family',
+  path: '/play/family',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlayMlbRoute = PlayMlbRouteImport.update({
@@ -181,8 +205,12 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/trophies': typeof TrophiesRoute
   '/twin': typeof TwinRoute
+  '/family/board': typeof FamilyBoardRoute
+  '/family/picks': typeof FamilyPicksRoute
+  '/play/family': typeof PlayFamilyRoute
   '/play/mlb': typeof PlayMlbRoute
   '/sport/$sportId': typeof SportSportIdRouteWithChildren
+  '/family/': typeof FamilyIndexRoute
   '/sport/$sportId/activity': typeof SportSportIdActivityRoute
   '/sport/$sportId/awards': typeof SportSportIdAwardsRoute
   '/sport/$sportId/coach': typeof SportSportIdCoachRoute
@@ -210,7 +238,11 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/trophies': typeof TrophiesRoute
   '/twin': typeof TwinRoute
+  '/family/board': typeof FamilyBoardRoute
+  '/family/picks': typeof FamilyPicksRoute
+  '/play/family': typeof PlayFamilyRoute
   '/play/mlb': typeof PlayMlbRoute
+  '/family': typeof FamilyIndexRoute
   '/sport/$sportId/activity': typeof SportSportIdActivityRoute
   '/sport/$sportId/awards': typeof SportSportIdAwardsRoute
   '/sport/$sportId/coach': typeof SportSportIdCoachRoute
@@ -239,8 +271,12 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/trophies': typeof TrophiesRoute
   '/twin': typeof TwinRoute
+  '/family/board': typeof FamilyBoardRoute
+  '/family/picks': typeof FamilyPicksRoute
+  '/play/family': typeof PlayFamilyRoute
   '/play/mlb': typeof PlayMlbRoute
   '/sport/$sportId': typeof SportSportIdRouteWithChildren
+  '/family/': typeof FamilyIndexRoute
   '/sport/$sportId/activity': typeof SportSportIdActivityRoute
   '/sport/$sportId/awards': typeof SportSportIdAwardsRoute
   '/sport/$sportId/coach': typeof SportSportIdCoachRoute
@@ -270,8 +306,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trophies'
     | '/twin'
+    | '/family/board'
+    | '/family/picks'
+    | '/play/family'
     | '/play/mlb'
     | '/sport/$sportId'
+    | '/family/'
     | '/sport/$sportId/activity'
     | '/sport/$sportId/awards'
     | '/sport/$sportId/coach'
@@ -299,7 +339,11 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trophies'
     | '/twin'
+    | '/family/board'
+    | '/family/picks'
+    | '/play/family'
     | '/play/mlb'
+    | '/family'
     | '/sport/$sportId/activity'
     | '/sport/$sportId/awards'
     | '/sport/$sportId/coach'
@@ -327,8 +371,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trophies'
     | '/twin'
+    | '/family/board'
+    | '/family/picks'
+    | '/play/family'
     | '/play/mlb'
     | '/sport/$sportId'
+    | '/family/'
     | '/sport/$sportId/activity'
     | '/sport/$sportId/awards'
     | '/sport/$sportId/coach'
@@ -357,8 +405,12 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TrophiesRoute: typeof TrophiesRoute
   TwinRoute: typeof TwinRoute
+  FamilyBoardRoute: typeof FamilyBoardRoute
+  FamilyPicksRoute: typeof FamilyPicksRoute
+  PlayFamilyRoute: typeof PlayFamilyRoute
   PlayMlbRoute: typeof PlayMlbRoute
   SportSportIdRoute: typeof SportSportIdRouteWithChildren
+  FamilyIndexRoute: typeof FamilyIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -403,6 +455,34 @@ declare module '@tanstack/react-router' {
       path: '/twin'
       fullPath: '/twin'
       preLoaderRoute: typeof TwinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/family/': {
+      id: '/family/'
+      path: '/family'
+      fullPath: '/family/'
+      preLoaderRoute: typeof FamilyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/family/board': {
+      id: '/family/board'
+      path: '/family/board'
+      fullPath: '/family/board'
+      preLoaderRoute: typeof FamilyBoardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/family/picks': {
+      id: '/family/picks'
+      path: '/family/picks'
+      fullPath: '/family/picks'
+      preLoaderRoute: typeof FamilyPicksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/play/family': {
+      id: '/play/family'
+      path: '/play/family'
+      fullPath: '/play/family'
+      preLoaderRoute: typeof PlayFamilyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/play/mlb': {
@@ -610,8 +690,12 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TrophiesRoute: TrophiesRoute,
   TwinRoute: TwinRoute,
+  FamilyBoardRoute: FamilyBoardRoute,
+  FamilyPicksRoute: FamilyPicksRoute,
+  PlayFamilyRoute: PlayFamilyRoute,
   PlayMlbRoute: PlayMlbRoute,
   SportSportIdRoute: SportSportIdRouteWithChildren,
+  FamilyIndexRoute: FamilyIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

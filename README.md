@@ -14,6 +14,15 @@ Sign up separately for each sport — own league, draft board (seeded demo), sta
 | **College Football** | `BEACON-CFB` | Saturday PPR |
 | **MLB** | `BEACON-MLB` | H2H points baseball |
 
+## Family Pick League (simple weekly)
+
+Pass-the-phone pool for Chad and family. Each week everyone picks **one NFL team** (to win) and **one skill player**. Team win = 10, tie = 5, plus the player’s weekly fantasy points.
+
+- Lobby: `/play/family` · code `BEACON-FAM`
+- Picks: `/family/picks` · Board: `/family/board`
+- Add names, switch “I’m …”, lock when two or more are ready
+- Demo slate (every team plays every week, no byes) + deterministic player points — no live feed required
+
 ## Live draft · Beacon Tokens · Fellowship
 
 - **Live draft:** Snake order, 30s clock, CPU auto-pick, pick archive. Start/restart from **Draft**.
@@ -59,7 +68,7 @@ Same manager face; **gear upgrades by standings place** (per sport):
 - React 19 + TypeScript + Vite
 - TanStack Start / Router
 - Tailwind CSS v4
-- Zustand + persist (`lighthouse-fantasy-v6`)
+- Zustand + persist (`lighthouse-fantasy-v10`)
 - Three.js + React Three Fiber (Beacon digital twin)
 - lucide-react + sonner
 
@@ -110,7 +119,7 @@ src/routes/          hub, twin, settings, sport signup + standings/matchups/rost
 src/components/      AppShell, RankAvatar, Twin canvas, SportCard, UI
 ```
 
-Demo scores are deterministic pseudo-sims for offline guest play. Reset anytime in **Settings**.
+Demo scores are deterministic pseudo-sims for offline guest play (Family Pick League included). Reset anytime in **Settings**.
 
 ## Church brand
 

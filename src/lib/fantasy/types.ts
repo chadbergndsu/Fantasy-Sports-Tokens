@@ -1,3 +1,6 @@
+import type { FamilyPickState } from "./family-picks";
+import type { HrDerbyState } from "./hr-derby";
+
 /** Supported sports — each is its own Yahoo-style league. */
 export type SportId = "nfl" | "cfb" | "mlb";
 
@@ -274,9 +277,10 @@ export interface FantasyState {
   version: number;
   profile: AppProfile;
   leagues: Record<SportId, League>;
-  /** Chad vs John weekly HR picks (MLB mode) — shape in hr-derby.ts */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  hrDerby: any;
+  /** Chad vs John weekly HR picks (MLB mode) */
+  hrDerby: HrDerbyState;
+  /** Family weekly team + player picks */
+  familyPicks: FamilyPickState;
   /** Which sport hub card was last opened */
   lastSport: SportId | null;
   notifications: AppNotification[];
