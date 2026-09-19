@@ -18,7 +18,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Cartoon multi-sport fantasy for Lighthouse Baptist Church — NFL, college football, and MLB. Guest demo, fellowship first.",
+          "Cartoon multi-sport fantasy for Lighthouse Baptist Church — family weekly picks, NFL, college football, and MLB. Guest demo, fellowship first.",
       },
       { name: "theme-color", content: "#7ec8f0" },
     ],

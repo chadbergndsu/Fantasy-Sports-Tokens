@@ -19,10 +19,20 @@ function RulesPage() {
           </p>
         </section>
         <section>
+          <h2 className="font-display text-lg font-bold">Family Pick League</h2>
+          <p className="mt-1 text-ink-muted">
+            Simple weekly pool for the dinner table. Code <strong>BEACON-FAM</strong>. Each person
+            picks one NFL team to win and one skill player. Team win = 10, tie = 5, plus the
+            player&apos;s fantasy points. Same-phone play is the default — add names and pass it
+            around. Not a money league.
+          </p>
+        </section>
+        <section>
           <h2 className="font-display text-lg font-bold">Sports</h2>
           <p className="mt-1 text-ink-muted">
             Yahoo-style: separate leagues for NFL, college football, and MLB. Join each with its
-            invite code. Place icons and standings are per sport.
+            invite code. Place icons and standings are per sport. Home Run League (Chad vs John)
+            stays on MLB.
           </p>
         </section>
         <section>

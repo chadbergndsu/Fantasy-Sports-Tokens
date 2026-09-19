@@ -43,6 +43,19 @@ import {
   type HrDerbyState,
 } from "./hr-derby";
 import { lockWeekWithLiveData, refreshWeekLiveData } from "./hr-live";
+import {
+  addFamilyMember,
+  advanceFamilyWeek,
+  createFamilyPick,
+  lockFamilyWeek,
+  removeFamilyMember,
+  setActiveMember,
+  setFamilyWeek,
+  setPlayerPick,
+  setTeamPick,
+  startFamilyLeague,
+  type FamilyPickState,
+} from "./family-picks";
 import { safeInternalHref } from "@/lib/utils/safe-href";
 
 import type {
@@ -80,6 +93,16 @@ interface FantasyActions {
   refreshHrLive: () => Promise<{ ok: boolean; error?: string; source?: string }>;
   advanceHrWeek: () => { ok: boolean; error?: string };
   setHrWeek: (week: number) => void;
+  startFamilyLeague: (firstName?: string) => { ok: boolean; error?: string };
+  addFamilyMember: (name: string) => { ok: boolean; error?: string };
+  removeFamilyMember: (memberId: string) => { ok: boolean; error?: string };
+  setFamilyActiveMember: (memberId: string) => void;
+  setFamilyTeamPick: (teamId: string) => { ok: boolean; error?: string };
+  setFamilyPlayerPick: (playerId: string) => { ok: boolean; error?: string };
+  lockFamilyWeek: () => { ok: boolean; error?: string };
+  advanceFamilyWeek: () => { ok: boolean; error?: string };
+  setFamilyWeek: (week: number) => void;
+  resetFamilyLeague: () => void;
   leaveLeague: (sport: SportId) => void;
   resetDemo: () => void;
   setLastSport: (sport: SportId | null) => void;
@@ -145,7 +168,7 @@ function welcomeNotes(): AppNotification[] {
       id: "n-welcome",
       sport: null,
       title: "Welcome to Lighthouse Fantasy",
-      body: "Home Run League (Chad vs John) · NFL · CFB — fellowship first.",
+      body: "Family Pick League · Home Run League · NFL · CFB — fellowship first.",
       at: new Date().toISOString(),
       read: false,
       href: "/",
@@ -167,6 +190,7 @@ const initial = (): FantasyState => ({
   profile: { displayName: "Guest Manager", guest: true },
   leagues: createInitialLeagues(),
   hrDerby: createHrDerby(),
+  familyPicks: createFamilyPick(),
   lastSport: null,
   notifications: welcomeNotes(),
   trophies: seedTrophies(),
@@ -574,6 +598,116 @@ export const useFantasyStore = create<FantasyStore>()(
         set((s) => ({
           hrDerby: setHrCurrentWeek(s.hrDerby as HrDerbyState, week),
         }));
+      },
+
+      startFamilyLeague: (firstName) => {
+        const name = (firstName?.trim() || get().profile.displayName || "Chad").trim();
+        set((s) => ({
+          familyPicks: startFamilyLeague(s.familyPicks as FamilyPickState, name),
+          profile: { ...s.profile, displayName: name, guest: true },
+          lastSport: "nfl",
+          notifications: [
+            {
+              id: `n-fam-${Date.now()}`,
+              sport: "nfl",
+              title: "Family Pick League is on",
+              body: "Add names, then each person picks one team and one player.",
+              at: new Date().toISOString(),
+              read: false,
+              href: "/family/picks",
+            },
+            ...s.notifications,
+          ],
+        }));
+        return { ok: true };
+      },
+
+      addFamilyMember: (name) => {
+        const fam = get().familyPicks as FamilyPickState;
+        const res = addFamilyMember(fam, name);
+        if (res.error) return { ok: false, error: res.error };
+        set({ familyPicks: res.state });
+        return { ok: true };
+      },
+
+      removeFamilyMember: (memberId) => {
+        const fam = get().familyPicks as FamilyPickState;
+        if (Object.values(fam.resultsByWeek).some((r) => r.locked)) {
+          return { ok: false, error: "Can't remove after a week is locked" };
+        }
+        set({ familyPicks: removeFamilyMember(fam, memberId) });
+        return { ok: true };
+      },
+
+      setFamilyActiveMember: (memberId) => {
+        set((s) => ({
+          familyPicks: setActiveMember(s.familyPicks as FamilyPickState, memberId),
+        }));
+      },
+
+      setFamilyTeamPick: (teamId) => {
+        const fam = get().familyPicks as FamilyPickState;
+        if (!fam.joined || !fam.activeMemberId) {
+          return { ok: false, error: "Add a family member first" };
+        }
+        if (fam.resultsByWeek[fam.currentWeek]?.locked) {
+          return { ok: false, error: "This week is locked" };
+        }
+        set({ familyPicks: setTeamPick(fam, fam.currentWeek, teamId) });
+        return { ok: true };
+      },
+
+      setFamilyPlayerPick: (playerId) => {
+        const fam = get().familyPicks as FamilyPickState;
+        if (!fam.joined || !fam.activeMemberId) {
+          return { ok: false, error: "Add a family member first" };
+        }
+        if (fam.resultsByWeek[fam.currentWeek]?.locked) {
+          return { ok: false, error: "This week is locked" };
+        }
+        set({ familyPicks: setPlayerPick(fam, fam.currentWeek, playerId) });
+        return { ok: true };
+      },
+
+      lockFamilyWeek: () => {
+        const fam = get().familyPicks as FamilyPickState;
+        const week = fam.currentWeek;
+        const ready = fam.members.filter((m) => {
+          const p = m.picksByWeek[week];
+          return Boolean(p?.teamId && p.playerId);
+        }).length;
+        if (ready < 2) {
+          return { ok: false, error: "Need at least two people with a team + player" };
+        }
+        if (fam.resultsByWeek[week]?.locked) {
+          return { ok: false, error: "Already locked" };
+        }
+        set({ familyPicks: lockFamilyWeek(fam, week) });
+        return { ok: true };
+      },
+
+      advanceFamilyWeek: () => {
+        const fam = get().familyPicks as FamilyPickState;
+        const week = fam.currentWeek;
+        const ready = fam.members.filter((m) => {
+          const p = m.picksByWeek[week];
+          return Boolean(p?.teamId && p.playerId);
+        }).length;
+        if (ready >= 2 && !fam.resultsByWeek[week]?.locked) {
+          return { ok: false, error: "Lock & score this week before advancing" };
+        }
+        set({ familyPicks: advanceFamilyWeek(fam) });
+        return { ok: true };
+      },
+
+      setFamilyWeek: (week) => {
+        set((s) => ({
+          familyPicks: setFamilyWeek(s.familyPicks as FamilyPickState, week),
+        }));
+      },
+
+      resetFamilyLeague: () => {
+        set({ familyPicks: createFamilyPick() });
       },
 
       leaveLeague: (sport) => {
@@ -1386,6 +1520,7 @@ export const useFantasyStore = create<FantasyStore>()(
           version: APP.version,
           leagues: p.leagues ?? base.leagues,
           hrDerby: p.hrDerby ?? base.hrDerby,
+          familyPicks: p.familyPicks ?? base.familyPicks,
           profile: p.profile ?? base.profile,
           notifications: (p.notifications ?? base.notifications).slice(
             0,

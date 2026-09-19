@@ -44,6 +44,12 @@ export const MLB_TEST = {
   blurb: "Pick 3 players each week who will go yard. Most HRs wins the week.",
 } as const;
 
+/** Family weekly NFL pick: one team + one player */
+export const FAMILY_TEST = {
+  code: "BEACON-FAM",
+  blurb: "Each week pick one NFL team to win and one player. Highest score wins the week.",
+} as const;
+
 export function isSportId(v: string): v is SportId {
   return v === "nfl" || v === "cfb" || v === "mlb";
 }

@@ -15,7 +15,9 @@ function SettingsPage() {
   const setDisplayName = useFantasyStore((s) => s.setDisplayName);
   const resetDemo = useFantasyStore((s) => s.resetDemo);
   const leaveLeague = useFantasyStore((s) => s.leaveLeague);
+  const resetFamilyLeague = useFantasyStore((s) => s.resetFamilyLeague);
   const leagues = useFantasyStore((s) => s.leagues);
+  const fam = useFantasyStore((s) => s.familyPicks);
 
   return (
     <AppShell title="Settings" subtitle="Guest demo controls">
@@ -70,11 +72,34 @@ function SettingsPage() {
           </ul>
         </section>
 
+        <section className="rounded-3xl comic-border comic-shadow bg-white p-4">
+          <p className="font-display text-sm font-bold">Family Pick League</p>
+          <p className="mt-1 text-xs font-semibold text-ink-muted">
+            {fam.joined
+              ? `${fam.members.length} playing · week ${fam.currentWeek}`
+              : "Not started"}
+          </p>
+          {fam.joined && (
+            <Button
+              className="mt-3"
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={() => {
+                resetFamilyLeague();
+                toast.message("Family Pick League reset");
+              }}
+            >
+              Reset family league
+            </Button>
+          )}
+        </section>
+
         <section className="rounded-3xl comic-border comic-shadow bg-coral-soft p-4">
           <p className="font-display text-sm font-bold">Reset demo league</p>
           <p className="mt-1 text-xs font-semibold text-ink-muted">
-            Clears local save ({APP.persistKey}, v{APP.version}) and reseeds all three sports —
-            drafts, tokens, trades, coach state, and fellowship chat included.
+            Clears local save ({APP.persistKey}, v{APP.version}) and reseeds all three sports plus
+            Family Pick League — drafts, tokens, trades, coach state, and fellowship chat included.
           </p>
           <Button
             className="mt-3"
